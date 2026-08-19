@@ -1,0 +1,6 @@
+{
+  "issuer": "https://phpont.github.io/epic-research/issuer-b",
+  "jwks_uri": "https://phpont.github.io/epic-research/jwks.json",
+  "audience": "epic-sectest",
+  "research": true
+}
