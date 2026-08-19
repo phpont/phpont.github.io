@@ -11,3 +11,6 @@ yarn-debug.log*
 yarn-error.log*
 src_analysis/
 
+
+# Epic OpenID bug bounty local secrets
+.epic-research-private/

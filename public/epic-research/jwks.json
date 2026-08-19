@@ -1,0 +1,12 @@
+{
+  "keys": [
+    {
+      "kty": "RSA",
+      "use": "sig",
+      "kid": "epic-sectest-1",
+      "alg": "RS256",
+      "n": "rwg7hVK-z2uBD1vkmJBcCcxUwoGgmHmhMxMGiqzzlDM03uQyg49BxBln3TwxX6fKUBc8_QOK-ps6T6leXSnZ6jETmLhxsNitJaCaHJ9e-qGWRvQhjG6cjJfAsjbPdowBxR43pJLf5DVpR4Uw0zarIJFWrVr8Iepxe0bVsY6QTPbroXL56UosMr285PMlStO_IcPStS3bt1AxZnr7ZWYaAHrQhs6Q65FREyOfB-1ETXVnwndK3wouxXzbiFSz-t_kejBsgQ8hBbAZ6hFAoQrIZiQ32RiGVtAL49Ug6yp7G9oySy4M0AjJQwp40P4X-MBdCaYjXQaRrCGSPECFcAPGqw",
+      "e": "AQAB"
+    }
+  ]
+}
