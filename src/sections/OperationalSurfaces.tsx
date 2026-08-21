@@ -22,26 +22,24 @@ export const OperationalSurfaces = () => {
 
         <div className={styles.surfaceList}>
           <article className={styles.surfaceItem}>
-            <h3>Fullstack Engineering</h3>
+            <h3>Software Engineering</h3>
             <p>
-              Production web systems across frontend, backend, authentication,
-              data modeling, integrations, dashboards, and automation.
+              Web software across interfaces, APIs, data models, authentication,
+              integrations, business rules, automation, and the details that keep the whole system consistent.
             </p>
           </article>
 
           <article className={styles.surfaceItem}>
-            <h3>Offensive Security Research</h3>
+            <h3>Web Security</h3>
             <p>
-              Real application testing focused on access control flaws, business
-              logic abuse, exposed APIs, weak assumptions, and exploitable behavior.
+              Authorized testing of web applications and APIs, from authentication and access control to session handling, data exposure, business logic, browser-server behavior, and attack paths created by the interaction between features.
             </p>
           </article>
 
           <article className={styles.surfaceItem}>
             <h3>Hardening & Remediation</h3>
             <p>
-              Findings translated into stronger boundaries, safer flows, clearer
-              validation, better architecture, and systems that are easier to trust.
+              Tracing findings back to the code and system behavior that caused them, then tightening validation, authorization, state handling, and tests instead of treating the symptom as the fix.
             </p>
           </article>
         </div>

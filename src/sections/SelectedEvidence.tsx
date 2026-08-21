@@ -14,37 +14,37 @@ export const SelectedEvidence = () => {
       <div className={styles.inner}>
         <header className={styles.header}>
           <h2>
-            <span>Systems that have</span>
-            <span>met reality.</span>
+            <span>What the work</span>
+            <span>looks like.</span>
           </h2>
         </header>
 
         <div className={styles.evidenceList}>
           <article className={styles.evidenceItem}>
             <span className={styles.index}>01</span>
-            <h3>Production Systems</h3>
+            <h3>Production Software</h3>
             <p>
-              Operational software shaped around workflows, permissions, financial
-              logic, integrations, inventory, HR, reporting, and automation.
+              Business software with interconnected permissions, inventory, financial
+              rules, integrations, reporting, and workflows where a change in one area can affect several others.
             </p>
           </article>
 
           <article className={styles.evidenceItem}>
             <span className={styles.index}>02</span>
-            <h3>Offensive Security Research</h3>
+            <h3>Security Research</h3>
             <p>
-              Authorized testing against real applications, focused on access
-              control, exposed surfaces, business logic, recon, evidence, and
-              responsible disclosure.
+              Authorized web security testing built around understanding application behavior,
+              questioning trust assumptions, reproducing flaws, proving impact safely, and
+              documenting enough for someone else to verify the result.
             </p>
           </article>
 
           <article className={styles.evidenceItem}>
             <span className={styles.index}>03</span>
-            <h3>Validation & Automation</h3>
+            <h3>Investigation & Tooling</h3>
             <p>
-              Scripts, probes, collectors, and local workflows built to turn
-              complex behavior into something observable, repeatable, and verifiable.
+              Small tools, scripts, captures, and repeatable test setups for inspecting
+              requests, comparing behavior, reproducing edge cases, and separating actual findings from noise.
             </p>
           </article>
         </div>
@@ -52,4 +52,3 @@ export const SelectedEvidence = () => {
     </section>
   );
 };
-

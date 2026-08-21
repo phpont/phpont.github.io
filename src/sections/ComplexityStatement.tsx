@@ -33,7 +33,7 @@ export const ComplexityStatement = () => {
         </blockquote>
 
         <p className={styles.description}>
-          <strong>Fullstack development</strong> and <strong>offensive security</strong> across the same surface: web applications built from frontend to backend, then tested against real systems to uncover weaknesses before they can be exploited.
+          I build web applications end to end, then look at them from the other side: failure modes, trust boundaries, unexpected states, and adversarial use. That overlap is where most of my work happens.
         </p>
       </div>
     </section>

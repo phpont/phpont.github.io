@@ -15,12 +15,12 @@ export const ContactSection = () => {
         <div className={styles.content}>
           <header className={styles.header}>
             <h2>
-              <span>Available for</span>
-              <span>selected work.</span>
+              <span>Get in</span>
+              <span>touch.</span>
             </h2>
           </header>
           <p className={styles.description}>
-            Fullstack engineering, offensive security research, and technical work around systems that need to be built, tested, or understood under real constraints.
+            If the work involves building software, understanding how it behaves, or finding where its assumptions fail, I’m interested.
           </p>
           <nav aria-label="Contact links" className={styles.links}>
             <a href="mailto:paulohponta@gmail.com" className={styles.link}>

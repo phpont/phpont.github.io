@@ -15,15 +15,15 @@ export const ConfidentialRecord = () => {
         <div className={styles.statement}>
           <header className={styles.header}>
             <h2>
-              <span>Details protected</span>
-              <span>by agreement.</span>
+              <span>Some work stays</span>
+              <span>off this site.</span>
             </h2>
           </header>
           <p className={styles.lead}>
-            Much of the work behind production systems and security reports cannot be
-            shown publicly. Client systems, internal workflows, vulnerability details,
-            and operational evidence remain protected by NDA, responsible disclosure,
-            or private engagement boundaries.
+            Client software, internal architecture, and undisclosed security findings do
+            not belong in a public portfolio. I describe the kind of work I do without
+            publishing details that would identify private systems or interfere with a
+            disclosure process.
           </p>
         </div>
 
@@ -31,32 +31,32 @@ export const ConfidentialRecord = () => {
           <article className={styles.recordItem}>
             <span className={styles.index}>01</span>
             <div className={styles.recordCopy}>
-              <h3>Production Scope</h3>
-              <p>NDA-bound systems supporting high-volume business operations and business-critical workflows.</p>
+              <h3>Client Work</h3>
+              <p>Private codebases, internal workflows, architecture, and operational details stay private.</p>
             </div>
           </article>
 
           <article className={styles.recordItem}>
             <span className={styles.index}>02</span>
             <div className={styles.recordCopy}>
-              <h3>Security Reports</h3>
-              <p>Weaknesses documented and reported through authorized channels with reproducible evidence.</p>
+              <h3>Security Findings</h3>
+              <p>Undisclosed vulnerabilities and supporting evidence remain within the authorized reporting channel.</p>
             </div>
           </article>
 
           <article className={styles.recordItem}>
             <span className={styles.index}>03</span>
             <div className={styles.recordCopy}>
-              <h3>Disclosure-Safe Research</h3>
-              <p>Public material separated from private systems, clients, and vulnerable surfaces.</p>
+              <h3>Public Research</h3>
+              <p>Anything published is separated from client data, private targets, and active disclosure.</p>
             </div>
           </article>
 
           <article className={styles.recordItem}>
             <span className={styles.index}>04</span>
             <div className={styles.recordCopy}>
-              <h3>Verification Tooling</h3>
-              <p>Repeatable workflows for inspecting behavior, reproducing findings, and reducing ambiguity.</p>
+              <h3>Reproducibility</h3>
+              <p>When technical details can be shared, I include enough context for someone else to check the reasoning.</p>
             </div>
           </article>
         </div>
