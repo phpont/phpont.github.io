@@ -14,14 +14,14 @@ Requires Node ≥ 22.23.4 (Astro 7); CI uses Node 26.
 | `npm ci` | Install from the lockfile |
 | `npm run dev` | Dev server (`npm run dev -- --host 127.0.0.1 --port 4321`) |
 | `npm run check` | `astro check` + TypeScript |
-| `npm test` | Unit tests (Lorenz RK4 against an independent reference) |
+| `npm test` | Unit tests: Lorenz RK4 and black hole optics against independent references, quality controller, layout, GLSL portability |
 | `npm run build` | Static build into `dist/` |
 | `npm run test:dist` | Static checks on `dist/`: one h1 per page, canonicals, OG, JSON-LD, internal links, sitemap, robots, no navigation bar |
 | `npm run preview` | Serve `dist/` locally |
 | `npm run test:e2e` | Browser checks against a running preview (deep links, 404, no-JS, WebGL off, reduced motion, keyboard, overflow 320–3440 px). Uses `playwright-core` with a local Chrome |
 
-Local review tooling (captures, contrast audit, GPU timing, posters) lives in `tools/` and writes to `.local/` (ignored).
-`tools/posters.mjs` regenerates the hero posters and the OG image from the live renderer.
+`node tools/posters.mjs` regenerates the hero posters and the OG image from the running dev server, so the static
+frame always matches the renderer.
 
 ## Structure
 
@@ -34,14 +34,13 @@ src/
   styles/           global tokens and type, home, article
   experience/
     boot.ts         critical, non-graphical client code; lazy-loads the runtime only when WebGL 2 exists
-    runtime/        universe (renderer, pipeline, lifecycle), timeline (scroll → chapters/poses), quality tiers, passes
-    scenes/         structures shared by chapters (systems, exhibition, constellation)
-    shaders/        black hole optics, Mandelbulb, horizon, particles, surface material
-    math/           Lorenz RK4 (ported from DopeChaos)
+    runtime/        universe (renderer, pipeline, lifecycle), timeline (scroll → shots), quality tiers, passes
+    scenes/         product models and environment (products), constellation and shared helpers (structures)
+    shaders/        black hole optics, Mandelbulb, horizon, particles
+    math/           Lorenz RK4 (ported from DopeChaos), geodesic reference used by the tests
     lab/            standalone viewers for /lab/ pages
 public/             posters, OG image, favicons, robots.txt, and pre-existing static endpoints (kept byte-identical)
-docs/monument/      design and engineering report
-tools/              local verification and capture scripts
+tools/              dist checks, browser checks, posters, wordmark generation
 ```
 
 ## Credits and licenses

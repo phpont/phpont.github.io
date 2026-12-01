@@ -1,6 +1,5 @@
 import {
   ACESFilmicToneMapping,
-  AgXToneMapping,
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
@@ -31,24 +30,23 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { createShadowPass } from './passes';
+import { AnamorphicPass, createShadowPass } from './passes';
+import { GpuTimer } from './gpu-timer';
+import { seedX } from '../math/seeds';
 import { BLACKHOLE_FRAG } from '../shaders/blackhole';
 import { FULLSCREEN_VERT } from '../shaders/common';
 import { HORIZON_FRAG, MANDELBULB_FRAG } from '../shaders/mandelbulb';
 import { PARTICLES_FRAG, PARTICLES_VERT } from '../shaders/particles';
-import { LORENZ_DEFAULTS, clampParams, sampleByArcLength, type LorenzParams, rk4Step, type Vec3 } from '../math/lorenz';
-import { ANCHORS, ChapterTrack, chapterPose, damp, lerpPose, newPose, posesFor, type Pose, type ScrollState } from './timeline';
-import { QualityController, TIERS, initialTier, type TierName } from './quality';
+import { LORENZ_DEFAULTS, sampleByArcLength, type LorenzParams, rk4Step, type Vec3 } from '../math/lorenz';
+import { ANCHORS, ChapterTrack, chapterPose, damp, fitSubject, lerpPose, newPose, posesFor, type Pose, type ScrollState } from './timeline';
+import { QualityController, TIERS, initialTier, qualityCap, type TierName } from './quality';
 import {
   buildConstellation,
-  buildExhibition,
-  buildSystems,
   constellationNodes,
-  exhibitionBoxes,
   rng,
   sampleBoxShell,
-  systemsBoxes,
 } from '../scenes/structures';
+import { buildExhibition, createEnvironment, exhibitionBoxes, keyLight, materialLibrary } from '../scenes/products';
 
 export interface UniverseOptions {
   stage: HTMLElement;
@@ -56,24 +54,27 @@ export interface UniverseOptions {
   identity: HTMLElement | null;
   reducedMotion: boolean;
   contributions: number;
-  /** Capture mode (dev tooling): fixed time, no approach, deterministic frame. */
+  /** 1 for merged contributions, lower for open ones. */
+  contributionWeights: number[];
+  /** Dev capture (posters): frozen time, optional approach. */
   capture?: { time: number; approach: boolean } | null;
   onLive: () => void;
   onFallback: (reason: string) => void;
   onSelect: (index: number) => void;
+  /** 'a': SVG lit by the scene via onLight; 'svg': static. */
+  wordmark?: 'svg' | 'a';
+  /** Black hole position (document px) and brightness. */
+  onLight?: (x: number, y: number, power: number) => void;
 }
 
 export interface UniverseHandle {
   setPaused(paused: boolean): void;
   setReducedMotion(reduced: boolean): void;
   select(index: number): void;
-  setLorenz(p: Partial<LorenzParams>): void;
-  resetLorenz(): void;
-  setPower(power: number): void;
   pickAt(clientX: number, clientY: number, radiusPx?: number): number;
   info(): Record<string, unknown>;
   setTier(t: TierName): void;
-  debugProject(attr: string, count?: number): number[];
+  resetGpuStats(): number;
   freeze(time: number | null): void;
   renderOnce(): void;
   dispose(): void;
@@ -83,13 +84,13 @@ const MANDEL_CENTER = ANCHORS[5].clone().add(new Vector3(5.0, 0.3, -2.5));
 const MANDEL_SCALE = 3.3;
 const LORENZ_CENTER = ANCHORS[5].clone().add(new Vector3(-0.6, 0.1, 1.0));
 const LORENZ_SCALE = 0.145;
-// Yaw the attractor toward the chapter camera: its wings lie near the x = y plane and collapse into lines when seen obliquely.
-const LORENZ_YAW = Math.atan2(-LORENZ_CENTER.x + ANCHORS[5].x, 15 - (LORENZ_CENTER.z - ANCHORS[5].z));
+// Seen obliquely, the wings (near the x = y plane) collapse into lines; face them head-on.
+const LORENZ_YAW = 0;
 const LY_C = Math.cos(LORENZ_YAW);
 const LY_S = Math.sin(LORENZ_YAW);
 const PLANET_RADIUS = 70;
 const EXPOSURE = 0.62;
-const BLOOM = 0.62;
+const BLOOM = 0.7;
 const PLANET_CENTER = ANCHORS[6].clone().add(new Vector3(0, -PLANET_RADIUS - 3, -44));
 
 function fullscreenMaterial(frag: string, uniforms: Record<string, { value: unknown }>, additive = false): ShaderMaterial {
@@ -99,7 +100,7 @@ function fullscreenMaterial(frag: string, uniforms: Record<string, { value: unkn
     uniforms,
     depthTest: false,
     depthWrite: false,
-    // Additive for color only; alpha keeps the black hole's shadow mask intact.
+    // Additive colour only: alpha carries the black hole's shadow mask.
     blending: additive ? CustomBlending : NoBlending,
     blendSrc: OneFactor,
     blendDst: OneFactor,
@@ -108,6 +109,11 @@ function fullscreenMaterial(frag: string, uniforms: Record<string, { value: unkn
     transparent: additive,
   });
 }
+
+const smoothstepJS = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 
 function lorenzLocalToWorld(x: number, y: number, z: number, out: Float32Array, j: number, jitter = 0, rand?: () => number): void {
   const lx = x * LORENZ_SCALE;
@@ -129,8 +135,7 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   if (!gl) throw new Error('webgl2-unavailable');
 
   const renderer = new WebGLRenderer({ canvas, context: gl });
-  const tmParam = opts.capture ? new URLSearchParams(location.search).get('tm') : null;
-  renderer.toneMapping = tmParam === 'agx' ? AgXToneMapping : ACESFilmicToneMapping;
+  renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.setClearColor(new Color(0x020202), 1);
   const halfFloat = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
@@ -138,14 +143,14 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
 
   const startTier: TierName = initialTier(gl);
   let tier = TIERS[startTier];
-  const maxParticles = tier.particles;
+  // Sized for the tier cap so an upgrade never reallocates (~3.3 MB at Cinematic).
+  const capTier: TierName = qualityCap(gl);
+  const maxParticles = TIERS[capTier].particles;
 
-  // ---------- Camera ----------
   const camera = new PerspectiveCamera(30, 1, 0.1, 2000);
   const viewport = new Vector2(1, 1);
   let poses = posesFor(1.7);
 
-  // ---------- Optical (backdrop) pass ----------
   const opticRT = new WebGLRenderTarget(2, 2, { type: rtType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
   const camUniforms = {
     uCamPos: { value: new Vector3() },
@@ -166,6 +171,8 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     uWeight: { value: 1.0 },
     uDetail: { value: tier.detail },
     uCorona: { value: 0.0 },
+    uSkyOnly: { value: 0 },
+    uPixelAngle: { value: 0.0005 },
     uTextRect: { value: textRect },
     uTextMask: { value: 0.0 },
     uAspect: { value: new Vector2(1, 1) },
@@ -211,7 +218,6 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   }
   const fsCam = new Camera();
 
-  // ---------- Main scene ----------
   const scene = new Scene();
   const backdropMat = new ShaderMaterial({
     vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.9999, 1.0); }',
@@ -225,39 +231,20 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   backdrop.renderOrder = -10;
   scene.add(backdrop);
 
-  // Light direction shared by every structure: from each chapter toward the black hole's glow.
-  const keyDir = new Vector3(-0.75, 0.45, 0.5).normalize();
 
-  // ---------- Particle population ----------
   const rand = rng(1337);
   const N = maxParticles;
   const seeds = new Float32Array(N * 4);
   for (let i = 0; i < N; i++) {
-    seeds[i * 4] = i / N;
+    seeds[i * 4] = seedX(i);
     seeds[i * 4 + 1] = rand();
     seeds[i * 4 + 2] = rand();
     seeds[i * 4 + 3] = rand();
   }
-  const aSystems = new Float32Array(N * 3);
   const aExhibit = new Float32Array(N * 3);
   const aConst = new Float32Array(N * 3);
   const aLorenz = new Float32Array(N * 3);
 
-  {
-    // Systems: particles settle on the slab edges, a few stay as ambient dust.
-    const boxes = systemsBoxes();
-    const onEdges = Math.floor(N * 0.8);
-    let o = 0;
-    for (let b = 0; b < boxes.length; b++) {
-      const n = b === boxes.length - 1 ? onEdges - o : Math.floor(onEdges / boxes.length);
-      o = sampleBoxShell(boxes[b], n, rand, aSystems, o);
-    }
-    for (let i = o; i < N; i++) {
-      aSystems[i * 3] = ANCHORS[2].x + (rand() - 0.5) * 50;
-      aSystems[i * 3 + 1] = ANCHORS[2].y + (rand() - 0.5) * 26;
-      aSystems[i * 3 + 2] = ANCHORS[2].z + (rand() - 0.5) * 30 - 6;
-    }
-  }
   {
     const { cam, cards } = exhibitionBoxes();
     const all = [...cam.slice(0, 2), ...cards];
@@ -275,26 +262,26 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   }
   const nodes = constellationNodes(opts.contributions);
   {
+    // Behind the contribution stars: a thin, tilted galactic band and sparse deep field.
+    const o = ANCHORS[4];
+    const tilt = new Vector3(0.18, 1, -0.32).normalize();
+    const u = new Vector3(1, 0, 0).cross(tilt).normalize();
+    const v = tilt.clone().cross(u);
     for (let i = 0; i < N; i++) {
-      const u = rand();
       let p: Vector3;
-      if (u < 0.42) {
-        const n = nodes[i % nodes.length];
-        const r = Math.pow(rand(), 2.2) * 1.4;
-        const dir = new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
-        p = n.clone().addScaledVector(dir, r);
-      } else if (u < 0.52 && nodes.length > 1) {
-        const a = nodes[i % nodes.length];
-        const b = nodes[(i + 1) % nodes.length];
-        p = a.clone().lerp(b, rand()).add(new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.12));
+      if (rand() < 0.4) {
+        const r = 10 + Math.pow(rand(), 0.7) * 46;
+        const a = rand() * Math.PI * 2;
+        const h = (rand() + rand() + rand() - 1.5) * (0.5 + r * 0.03);
+        p = o.clone().addScaledVector(u, Math.cos(a) * r).addScaledVector(v, Math.sin(a) * r * 0.55).addScaledVector(tilt, h).add(new Vector3(0, 0, -14));
       } else {
         const dir = new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
-        p = ANCHORS[4].clone().addScaledVector(dir, 14 + rand() * 40);
+        p = o.clone().addScaledVector(dir, 18 + rand() * 40);
       }
       p.toArray(aConst, i * 3);
     }
   }
-  let lorenzParams: LorenzParams = { ...LORENZ_DEFAULTS };
+  const lorenzParams: LorenzParams = { ...LORENZ_DEFAULTS };
   const lorenzRaw = new Float32Array(N * 3);
   const fillLorenz = () => {
     sampleByArcLength(lorenzRaw, N, lorenzParams, 0.004, Math.min(240000, N * 5));
@@ -305,7 +292,6 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   const pGeo = new BufferGeometry();
   pGeo.setAttribute('position', new BufferAttribute(new Float32Array(N * 3), 3));
   pGeo.setAttribute('aSeed', new BufferAttribute(seeds, 4));
-  pGeo.setAttribute('aSystems', new BufferAttribute(aSystems, 3));
   pGeo.setAttribute('aExhibit', new BufferAttribute(aExhibit, 3));
   pGeo.setAttribute('aConstellation', new BufferAttribute(aConst, 3));
   const lorenzAttr = new BufferAttribute(aLorenz, 3);
@@ -335,13 +321,13 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   particles.frustumCulled = false;
   scene.add(particles);
 
-  // ---------- Structures ----------
-  const systems = buildSystems(keyDir);
-  const exhibition = buildExhibition(keyDir);
-  const constellation = buildConstellation(nodes);
-  scene.add(systems.group, exhibition.group, constellation.group);
+  const environment = createEnvironment(renderer);
+  const lib = materialLibrary(environment.env);
+  scene.add(keyLight());
+  const exhibition = buildExhibition(lib);
+  const constellation = buildConstellation(nodes, opts.contributionWeights);
+  scene.add(exhibition.group, constellation.group);
 
-  // Live Lorenz trail: the trajectory currently being integrated, appended every frame.
   const TRAIL = 2400;
   const trailPos = new Float32Array(TRAIL * 3);
   const trailGeo = new BufferGeometry();
@@ -383,7 +369,7 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
         toWorld(trailState, trailPos, (TRAIL - 1) * 3);
       }
     }
-    // Unfilled tail collapses onto the head so no stray segments render.
+    // Collapse the unfilled tail onto the head so it draws nothing.
     for (let i = trailFilled; i < TRAIL; i++) {
       trailPos[i * 3] = trailPos[(trailFilled - 1) * 3];
       trailPos[i * 3 + 1] = trailPos[(trailFilled - 1) * 3 + 1];
@@ -393,19 +379,18 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   };
   stepTrail(1);
 
-  // ---------- Post ----------
-  // 4x MSAA on the scene target: geometry edges and thin connectors stay clean without a blur-based AA.
   const composerRT = new WebGLRenderTarget(2, 2, { type: rtType, samples: 4 });
   const composer = new EffectComposer(renderer, composerRT);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new Vector2(256, 256), BLOOM, 0.12, 0.85);
+  const bloom = new UnrealBloomPass(new Vector2(256, 256), BLOOM, 0.6, 0.8);
   composer.addPass(bloom);
-  // Restore the shadow's darkness after bloom: the halo may not fill the event-horizon shadow.
   const shadowPass = createShadowPass(opticRT.texture);
+  shadowPass.uniforms.uStrength.value = 0.82;
   composer.addPass(shadowPass);
+  const anamorphic = new AnamorphicPass();
+  composer.addPass(anamorphic);
 
-  // Editorial quiet zones: compress scene luminance (bloom included) behind visible
-  // text blocks with a soft falloff, so copy keeps its contrast on any frame.
+  // Quiet zones: compress scene luminance behind visible text blocks.
   const MAX_QUIET = 12;
   const quietPass = new ShaderPass({
     uniforms: {
@@ -414,7 +399,7 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
       uStrength: { value: new Float32Array(MAX_QUIET) },
       uCount: { value: 0 },
       uAspect: { value: 1 },
-      uFeather: { value: 0.09 },
+      uFeather: { value: 0.2 },
     },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform sampler2D tDiffuse; uniform vec4 uRects[${MAX_QUIET}]; uniform float uStrength[${MAX_QUIET}];
@@ -427,14 +412,13 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
           vec4 r = uRects[i];
           vec2 q = clamp(vUv, r.xy, r.zw);
           float d = length((vUv - q) * vec2(uAspect, 1.0));
-          k = max(k, uStrength[i] * (1.0 - smoothstep(0.0, uFeather, d)));
+          float f = 1.0 - smoothstep(0.0, uFeather, d);
+          k = max(k, uStrength[i] * f * f * (3.0 - 2.0 * f));
         }
         float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
-        // Luminance compression with a zone-dependent knee: at full strength any HDR value
-        // is limited to ~0.06 linear; the knee rises toward infinity outside the zone.
+        // Knee → ~0.06 linear at full strength, → ∞ outside the zone.
         float knee = (0.06 + (1.0 - k) * 0.6) / max(k, 1e-4);
         c.rgb *= knee / (knee + lum) * (1.0 - 0.2 * k);
-        // Ordered-noise dither against banding in the dark gradients.
         float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
         c.rgb += n / 512.0;
         gl_FragColor = c;
@@ -444,7 +428,10 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   composer.addPass(new OutputPass());
   const quietEls = Array.from(document.querySelectorAll<HTMLElement>('[data-quiet]'));
 
-  // ---------- State ----------
+  const wmMode = opts.wordmark ?? 'a';
+  const lightScreen = new Vector2();
+
+
   const track = new ChapterTrack(opts.sections);
   let reduced = opts.reducedMotion;
   let paused = false;
@@ -456,13 +443,15 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   let raf = 0;
   let lastNow = performance.now();
   let approach = opts.capture ? (opts.capture.approach ? 0 : 1) : reduced ? 1 : 0;
-  // Capture with approach renders the exact handoff frame used for the posters.
   let firstLight = (opts.capture && !opts.capture.approach) || reduced ? 1 : 0;
   let needsRender = true;
   let lastScrollKey = '';
   const pointer = new Vector2(0, 0);
   const pointerSmooth = new Vector2(0, 0);
   const finePointer = matchMedia('(pointer: fine)').matches;
+  let lastWeights = [1, 0, 0, 0, 0, 0, 0];
+  const tmpV = new Vector3();
+  const tmpV2 = new Vector3();
   const pose = newPose();
   const poseA = newPose();
   const poseB = newPose();
@@ -474,7 +463,7 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   let camInit = false;
   let lastState: ScrollState = { from: 0, to: 0, mix: 0, raw: 0, intra: 0 };
 
-  const quality = new QualityController(startTier, startTier, 16.7, (t) => applyTier(t));
+  const quality = new QualityController(startTier, capTier, (t) => applyTier(t));
 
   function applyTier(name: TierName): void {
     tier = TIERS[name];
@@ -519,7 +508,6 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     if (!el) return;
     const r = el.getBoundingClientRect();
     const sy = window.scrollY;
-    // Store in document space; converted to uv each frame as the hero scrolls.
     identityDoc.set(r.left, r.top + sy, r.right, r.bottom + sy);
   }
   const identityDoc = new Vector4();
@@ -528,7 +516,6 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     camera.fov = camFov;
     camera.aspect = viewport.x / viewport.y;
     camera.position.copy(camPos);
-    // Pointer parallax in camera space (desktop only, never rotates the scene).
     if (finePointer && !reduced) {
       camera.updateMatrixWorld();
       const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
@@ -561,17 +548,19 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     const from = reduced && mixUsed === 1 ? s.to : s.from;
     const to = s.to;
 
-    // Pose: transition between chapter poses with a lifted arc mid-way.
-    chapterPose(poses, from, from === to ? s.intra : 1, poseA);
-    chapterPose(poses, to, from === to ? s.intra : 0, poseB);
+    const sy0 = window.scrollY;
+    chapterPose(poses, from, from === to ? track.subShot(from, sy0, s.intra) : 1, poseA);
+    chapterPose(poses, to, from === to ? track.subShot(to, sy0, s.intra) : 0, poseB);
     lerpPose(poseA, poseB, mixUsed, pose);
+    fitSubject(pose, viewport.x / viewport.y);
     if (from !== to) pose.pos.y += Math.sin(mixUsed * Math.PI) * 3.0;
+    // The hero scene scrolls with the page so the name never crosses the disk band.
+    if (from === 0) pose.shift[1] -= Math.min(window.scrollY, viewport.y) / viewport.y;
 
-    // Constellation focus: lean moderately toward the selected node.
     const w = weights({ ...s, from, mix: mixUsed });
+    lastWeights = w;
     if (selected >= 0 && w[4] > 0) pose.target.lerp(nodes[selected], 0.22 * w[4]);
 
-    // First approach after the graphics handoff (skipped in reduced motion).
     if (approach < 1) {
       if (!opts.capture) approach = Math.min(1, approach + dt / 1.4);
       const e = 1 - Math.pow(1 - approach, 3);
@@ -598,45 +587,64 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     pointerSmooth.lerp(pointer, damp(3, dt));
     applyCamera();
 
-    // Uniforms.
     const t = simTime;
     camUniforms.uCamPos.value.copy(camera.position);
+    // Sky only when the lensing region cannot reach the frustum.
+    {
+      const toBH = tmpV.copy(camera.position).negate();
+      const dist = toBH.length();
+      const fwd = camera.getWorldDirection(tmpV2);
+      const angle = Math.acos(Math.min(1, Math.max(-1, toBH.dot(fwd) / dist)));
+      const halfV = (camera.fov * Math.PI) / 360;
+      const halfDiag = Math.atan(Math.tan(halfV) * Math.hypot(1, camera.aspect)) + Math.abs(camShift.x - 0.5) + Math.abs(camShift.y - 0.5);
+      const influence = Math.asin(Math.min(1, 24 / dist));
+      bhMat.uniforms.uSkyOnly.value = angle > halfDiag + influence + 0.05 ? 1 : 0;
+    }
     bhMat.uniforms.uTime.value = t;
+    bhMat.uniforms.uPixelAngle.value = (camera.fov * Math.PI) / 180 / opticRT.height;
     bhMat.uniforms.uExposure.value = EXPOSURE * (0.72 + 0.28 * firstLight);
-    // Readability mask behind the identity block while the hero is on screen.
     const sy = window.scrollY;
     const vw = viewport.x;
     const vh = viewport.y;
     textRect.set(identityDoc.x / vw, 1 - (identityDoc.w - sy) / vh, identityDoc.z / vw, 1 - (identityDoc.y - sy) / vh);
-    bhMat.uniforms.uTextMask.value = 0.72 * w[0];
+    bhMat.uniforms.uTextMask.value = wmMode === 'svg' ? 0.72 * w[0] : 0;
     mandelMat.uniforms.uTime.value = t;
-    mandelMat.uniforms.uWeight.value = w[5];
+    // Lab: Lorenz, then Mandelbulb, never both at full presence.
+    const labShot = from === 5 && to === 5 ? smoothstepJS(0.25, 0.75, track.subShot(5, window.scrollY, s.intra)) : from === 6 ? 1 : 0;
+    const lorenzVis = w[5] * (1 - labShot);
+    const mandelVis = w[5] * labShot;
+    mandelMat.uniforms.uWeight.value = mandelVis;
     horizonMat.uniforms.uTime.value = t;
     horizonMat.uniforms.uWeight.value = w[6];
-    mandelQuad.visible = w[5] > 0.002;
+    mandelQuad.visible = mandelVis > 0.002;
     horizonQuad.visible = w[6] > 0.002;
 
     pMat.uniforms.uTime.value = t;
     pMat.uniforms.uFrom.value = from;
     pMat.uniforms.uTo.value = to;
     pMat.uniforms.uMix.value = from === to ? 0 : mixUsed;
-    pMat.uniforms.uOpacity.value = 1 - 0.35 * w[5];
+    pMat.uniforms.uOpacity.value = 1 - 0.85 * mandelVis;
     pMat.uniforms.uDim.value = 1 - 0.6 * w[0];
-    // Particles become quieter stardust where solids carry the chapter.
-    pMat.uniforms.uGain.value = 1 + 0.5 * w[5] + 0.5 * w[1] - 0.7 * w[2] - 0.65 * w[3] - 0.35 * w[4];
+    anamorphic.strength = 0.12 + 0.23 * w[0];
+    pMat.uniforms.uGain.value = 1 + 0.5 * w[5] + 0.5 * w[1] - 0.15 * w[2] - 0.55 * w[3] - 0.7 * w[4];
 
     const vhPx = viewport.y * pixelRatio();
-    systems.group.setWeight(w[2]);
-    systems.tick(t, vhPx);
     exhibition.group.setWeight(w[3]);
     exhibition.tick(t, vhPx);
     constellation.group.setWeight(w[4]);
     constellation.tick(t, vhPx);
     constellation.nodeMat.uniforms.uSelected.value = selected;
     updateQuiet();
-    trailMat.uniforms.uOpacity.value = w[5];
-    trail.visible = w[5] > 0.002;
+    trailMat.uniforms.uOpacity.value = lorenzVis;
+    trail.visible = lorenzVis > 0.002;
     if (trail.visible && !reduced && frozenTime === null) stepTrail(Math.max(1, Math.round(dt * 600)));
+  }
+
+  function renderWordmark(): void {
+    if (!opts.onLight) return;
+    const v = tmpV.set(0, 0, 0).project(camera);
+    lightScreen.set((v.x * 0.5 + 0.5) * viewport.x, (-v.y * 0.5 + 0.5) * viewport.y);
+    opts.onLight(lightScreen.x, lightScreen.y + window.scrollY, lastWeights[0] * (0.72 + 0.28 * firstLight));
   }
 
   function updateQuiet(): void {
@@ -650,38 +658,20 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
       const r = el.getBoundingClientRect();
       if (r.bottom < -40 || r.top > vh + 40 || r.width === 0) continue;
       rects[n].set(r.left / vw, 1 - r.bottom / vh, r.right / vw, 1 - r.top / vh);
-      str[n] = Number(el.dataset.quiet || 0.85);
+      str[n] = Number(el.dataset.quiet || 1);
       n++;
     }
     quietPass.uniforms.uCount.value = n;
   }
 
-  // Dev-only GPU timing (EXT_disjoint_timer_query_webgl2); never active in production builds.
-  const gpu: WebGL2RenderingContext = gl;
-  const timerExt = import.meta.env.DEV ? gpu.getExtension('EXT_disjoint_timer_query_webgl2') : null;
-  const gpuQueries: WebGLQuery[] = [];
-  const gpuTimes: number[] = [];
-  function pollGpu(): void {
-    while (gpuQueries.length && gpu.getQueryParameter(gpuQueries[0], gpu.QUERY_RESULT_AVAILABLE)) {
-      const q = gpuQueries.shift()!;
-      if (!gpu.getParameter(timerExt.GPU_DISJOINT_EXT)) gpuTimes.push(gpu.getQueryParameter(q, gpu.QUERY_RESULT) / 1e6);
-      gpu.deleteQuery(q);
-      if (gpuTimes.length > 600) gpuTimes.shift();
-    }
-  }
+  // GPU timing, dev builds only.
+  const timerExt = import.meta.env.DEV ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
+  const gpuTimer = timerExt ? new GpuTimer(gl, timerExt) : null;
 
   function render(): void {
-    let q: WebGLQuery | null = null;
-    if (timerExt && gpuQueries.length < 8) {
-      q = gpu.createQuery();
-      if (q) gpu.beginQuery(timerExt.TIME_ELAPSED_EXT, q);
-    }
+    gpuTimer?.begin(tier.name);
     renderOnly();
-    if (q) {
-      gpu.endQuery(timerExt.TIME_ELAPSED_EXT);
-      gpuQueries.push(q);
-    }
-    if (timerExt) pollGpu();
+    gpuTimer?.end();
   }
 
   function renderOnly(): void {
@@ -689,9 +679,11 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     renderer.render(opticScene, fsCam);
     renderer.setRenderTarget(null);
     composer.render();
+    renderWordmark();
   }
 
   let frameCount = 0;
+  let liveAt = Infinity;
   function frame(now: number): void {
     if (!running || disposed) return;
     raf = requestAnimationFrame(frame);
@@ -709,8 +701,12 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     render();
     needsRender = false;
     frameCount++;
-    if (frameCount === 2) opts.onLive();
-    if (animating && frameCount > 30 && !opts.capture) quality.sample(dtRaw * 1000, dt);
+    if (frameCount === 2) {
+      liveAt = now;
+      opts.onLive();
+    }
+    // Ignore warm-up: shader compilation and layout settling are not sustained load.
+    if (animating && now - liveAt > 2500 && !opts.capture) quality.sample(dtRaw * 1000, dt);
   }
 
   function start(): void {
@@ -724,7 +720,6 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     cancelAnimationFrame(raf);
   }
 
-  // ---------- Listeners ----------
   const onResize = () => resize();
   const onPointer = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return;
@@ -757,15 +752,13 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onRestored);
 
-  // ---------- Init ----------
   opts.stage.appendChild(canvas);
   resize();
   update(0);
-  // Compile every program off the critical path where KHR_parallel_shader_compile exists.
   await renderer.compileAsync(opticScene, fsCam);
   mandelQuad.visible = horizonQuad.visible = true;
   await renderer.compileAsync(opticScene, fsCam);
-  systems.group.visible = exhibition.group.visible = constellation.group.visible = trail.visible = true;
+  exhibition.group.visible = constellation.group.visible = trail.visible = true;
   await renderer.compileAsync(scene, camera);
   const broken = renderer.info.programs?.some((p) => (p as unknown as { diagnostics?: { runnable: boolean } }).diagnostics?.runnable === false);
   if (broken) {
@@ -786,7 +779,7 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     document.removeEventListener('visibilitychange', onVisibility);
     canvas.removeEventListener('webglcontextlost', onLost);
     canvas.removeEventListener('webglcontextrestored', onRestored);
-    systems.group.dispose();
+    environment.dispose();
     exhibition.group.dispose();
     constellation.group.dispose();
     for (const m of [bhMat, mandelMat, horizonMat, backdropMat, pMat, trailMat]) m.dispose();
@@ -797,6 +790,7 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     composerRT.dispose();
     composer.dispose();
     bloom.dispose();
+    anamorphic.dispose();
     renderer.dispose();
     canvas.remove();
   }
@@ -814,24 +808,6 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     },
     select(i) {
       selected = i;
-      needsRender = true;
-    },
-    setLorenz(p) {
-      lorenzParams = clampParams({ ...lorenzParams, ...p });
-      fillLorenz();
-      lorenzAttr.needsUpdate = true;
-      resetTrail();
-      needsRender = true;
-    },
-    resetLorenz() {
-      lorenzParams = { ...LORENZ_DEFAULTS };
-      fillLorenz();
-      lorenzAttr.needsUpdate = true;
-      resetTrail();
-      needsRender = true;
-    },
-    setPower(power) {
-      mandelMat.uniforms.uPower.value = Math.min(12, Math.max(2, power));
       needsRender = true;
     },
     pickAt(x, y, radius = 36) {
@@ -865,13 +841,10 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
         textures: i.memory.textures,
         programs: i.programs?.length,
         state: lastState,
+        skyOnly: bhMat.uniforms.uSkyOnly.value,
         simTime,
-        gpuMs: (() => {
-          const d = [...gpuTimes].sort((a, b) => a - b);
-          const q = (p: number) => (d.length ? +d[Math.min(d.length - 1, Math.floor(d.length * p))].toFixed(2) : null);
-          return { samples: d.length, p50: q(0.5), p95: q(0.95), p99: q(0.99) };
-        })(),
-        resetGpu: (gpuTimes.length = 0),
+        gpu: gpuTimer?.stats() ?? null,
+        buffers: { css: [viewport.x, viewport.y], pixelRatio: renderer.getPixelRatio(), main: [composerRT.width, composerRT.height], optic: [opticRT.width, opticRT.height], msaa: composerRT.samples },
         renderer: (() => {
           const e = gl.getExtension('WEBGL_debug_renderer_info');
           return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'n/a';
@@ -881,18 +854,8 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     setTier(t) {
       quality.set(t);
     },
-    debugProject(attr: string, count = 4000) {
-      const a = pGeo.getAttribute(attr) as BufferAttribute;
-      const v = new Vector3();
-      const pts: number[] = [];
-      if (count < 0) return Array.from(a.array.slice(0, -count * 3));
-      for (let i = 0; i < Math.min(count, a.count); i++) {
-        v.fromBufferAttribute(a, i).project(camera);
-        pts.push((v.x * 0.5 + 0.5) * viewport.x, (-v.y * 0.5 + 0.5) * viewport.y);
-      }
-      const d = camera.getWorldDirection(new Vector3());
-      pts.unshift(camera.position.x, camera.position.y, camera.position.z, d.x, d.y, d.z);
-      return pts;
+    resetGpuStats() {
+      return gpuTimer?.reset() ?? -1;
     },
     freeze(t) {
       frozenTime = t;

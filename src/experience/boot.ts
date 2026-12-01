@@ -1,8 +1,4 @@
-/**
- * Critical, non-graphical client code for the homepage. Everything here is
- * progressive enhancement: the page is complete HTML without it. The WebGL
- * runtime is a separate chunk loaded only when WebGL2 is available.
- */
+/** Homepage enhancement. The page is complete without it; WebGL loads as a separate chunk. */
 import type { UniverseHandle } from './runtime/universe';
 
 const MOTION_KEY = 'monument:motion-paused';
@@ -23,7 +19,6 @@ function setupReveal(): void {
     { threshold: 0, rootMargin: '0px 0px -8% 0px' },
   );
   for (const el of els) {
-    // Only content below the first viewport gets the settle; nothing is ever hidden.
     if (el.getBoundingClientRect().top > vh) {
       el.dataset.reveal = 'pending';
       io.observe(el);
@@ -42,7 +37,7 @@ function writePaused(v: boolean): void {
   try {
     localStorage.setItem(MOTION_KEY, v ? '1' : '0');
   } catch {
-    /* storage unavailable: preference lasts for this page view only */
+    // Storage unavailable: the preference lasts for this visit.
   }
 }
 
@@ -62,6 +57,40 @@ function captureConfig(): { time: number; approach: boolean } | null {
   return { time: Number(q.get('t') ?? 0), approach: q.get('approach') === '1' };
 }
 
+function wmVariant(): 'svg' | 'a' {
+  const v = import.meta.env.DEV ? new URLSearchParams(location.search).get('wm') : null;
+  return v === 'svg' ? 'svg' : 'a';
+}
+
+let lastLight = '';
+function driveSvgLight(x: number, y: number, power: number): void {
+  const svg = document.querySelector<SVGSVGElement>('.wordmark');
+  const rim = svg?.querySelector('#wm-rim');
+  if (!svg || !rim) return;
+  const r = svg.getBoundingClientRect();
+  const vb = svg.viewBox.baseVal;
+  const lx = vb.x + ((x - r.left) / r.width) * vb.width;
+  const ly = vb.y + ((y - scrollY - r.top) / r.height) * vb.height;
+  const key = `${Math.round(lx / 40)}|${Math.round(ly / 40)}|${power.toFixed(2)}`;
+  if (key === lastLight) return;
+  lastLight = key;
+  rim.setAttribute('x1', String(vb.x + vb.width * 0.35));
+  rim.setAttribute('y1', String(vb.y + vb.height * 0.5));
+  rim.setAttribute('x2', String(lx));
+  rim.setAttribute('y2', String(ly));
+  rim.querySelectorAll('stop')[2]?.setAttribute('stop-opacity', (0.1 + 0.3 * power).toFixed(2));
+  // Light wrap toward the black hole, scaled by its brightness.
+  const cx = r.left + r.width * 0.5;
+  const cy = r.top + r.height * 0.5;
+  const dx = x - cx;
+  const dy = y - scrollY - cy;
+  const len = Math.hypot(dx, dy) || 1;
+  const k = Math.min(1, 900 / len);
+  svg.style.setProperty('--wrap-x', `${((dx / len) * 5 * k).toFixed(1)}px`);
+  svg.style.setProperty('--wrap-y', `${((dy / len) * 5 * k).toFixed(1)}px`);
+  svg.style.setProperty('--wrap', (power * (0.35 + 0.65 * k)).toFixed(2));
+}
+
 export function bootHome(): void {
   setupReveal();
 
@@ -72,7 +101,6 @@ export function bootHome(): void {
   const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-chapter]'));
   const identity = document.querySelector<HTMLElement>('[data-hero-identity]');
   const list = document.querySelector<HTMLElement>('[data-contrib-list]');
-  const labControls = document.querySelector<HTMLElement>('[data-lab-controls]');
   if (!universeEl || !stage) return;
 
   const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -95,13 +123,14 @@ export function bootHome(): void {
   const load = async () => {
     try {
       const { createUniverse } = await import('./runtime/universe');
-      const { CONTRIBUTION_COUNT } = await import('./runtime/meta');
+      const { CONTRIBUTION_COUNT, CONTRIBUTION_WEIGHTS } = await import('./runtime/meta');
       handle = await createUniverse({
         stage,
         sections,
         identity,
         reducedMotion: reducedQuery.matches,
         contributions: CONTRIBUTION_COUNT,
+        contributionWeights: CONTRIBUTION_WEIGHTS,
         capture,
         onLive: () => {
           universeEl.dataset.state = 'live';
@@ -111,6 +140,8 @@ export function bootHome(): void {
           universeEl.dataset.reason = reason;
         },
         onSelect: (i) => syncSelection(i),
+        wordmark: wmVariant(),
+        onLight: wmVariant() === 'a' ? driveSvgLight : undefined,
       });
       handle.setPaused(paused);
       if (toggle) {
@@ -118,7 +149,6 @@ export function bootHome(): void {
         renderToggle();
       }
       wireConstellation();
-      wireLab();
       if (import.meta.env.DEV) (window as unknown as { __monument: UniverseHandle }).__monument = handle;
     } catch (err) {
       universeEl.dataset.state = 'fallback';
@@ -135,28 +165,27 @@ export function bootHome(): void {
   });
   reducedQuery.addEventListener('change', (e) => handle?.setReducedMotion(e.matches));
 
-  // ---------- Constellation selection: list, keyboard, pointer and touch ----------
   const items = list ? Array.from(list.querySelectorAll<HTMLElement>('[data-contrib]')) : [];
-  let selected = -1;
-  function syncSelection(i: number): void {
-    selected = i;
-    items.forEach((el, k) => {
-      el.dataset.active = String(k === i);
-      el.querySelector('[data-focus-node]')?.setAttribute('aria-pressed', String(k === i));
-    });
+  // Hover or keyboard focus on an entry lights its star; clicking a star pins it.
+  let pinned = -1;
+  function highlight(i: number): void {
+    items.forEach((el, k) => (el.dataset.active = String(k === i)));
     handle?.select(i);
+  }
+  function syncSelection(i: number): void {
+    pinned = i;
+    highlight(i);
   }
   function wireConstellation(): void {
     items.forEach((el, i) => {
-      const btn = el.querySelector<HTMLButtonElement>('[data-focus-node]');
-      if (btn) {
-        btn.hidden = false;
-        btn.addEventListener('click', () => syncSelection(selected === i ? -1 : i));
-      }
       el.addEventListener('pointerenter', (e) => {
-        if (e.pointerType === 'mouse') syncSelection(i);
+        if (e.pointerType === 'mouse') highlight(i);
       });
-      el.addEventListener('focusin', () => syncSelection(i));
+      el.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse') highlight(pinned);
+      });
+      el.addEventListener('focusin', () => highlight(i));
+      el.addEventListener('focusout', () => highlight(pinned));
     });
     const section = document.getElementById('open-source');
     section?.addEventListener('click', (e) => {
@@ -175,39 +204,6 @@ export function bootHome(): void {
     });
   }
 
-  function wireLab(): void {
-    if (!labControls) return;
-    labControls.hidden = false;
-    const outs = (name: string) => labControls.querySelector<HTMLOutputElement>(`[data-out="${name}"]`);
-    const inputs = Array.from(labControls.querySelectorAll<HTMLInputElement>('input[type="range"]'));
-    let pending = false;
-    const apply = () => {
-      pending = false;
-      const v = Object.fromEntries(inputs.map((i) => [i.name, Number(i.value)]));
-      handle?.setLorenz({ sigma: v.sigma, rho: v.rho, beta: v.beta });
-      handle?.setPower(v.power);
-    };
-    for (const input of inputs) {
-      input.addEventListener('input', () => {
-        const o = outs(input.name);
-        if (o) o.textContent = Number(input.value).toFixed(input.name === 'beta' ? 2 : 1);
-        if (!pending) {
-          pending = true;
-          requestAnimationFrame(apply);
-        }
-      });
-    }
-    labControls.querySelector('[data-lab-reset]')?.addEventListener('click', () => {
-      const defaults: Record<string, number> = { sigma: 10, rho: 28, beta: 2.6667, power: 8 };
-      for (const i of inputs) {
-        i.value = String(defaults[i.name]);
-        i.dispatchEvent(new Event('input'));
-      }
-      handle?.resetLorenz();
-    });
-  }
-
-  // Start the graphics after the first paint; the poster already shows the hero.
   const kick = () => (('requestIdleCallback' in window) ? requestIdleCallback(() => void load(), { timeout: 600 }) : setTimeout(load, 120));
   if (document.readyState === 'complete') kick();
   else window.addEventListener('load', kick, { once: true });

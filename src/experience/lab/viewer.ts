@@ -1,7 +1,4 @@
-/**
- * Standalone viewers for the /lab/ pages. Each page loads only its own viewer;
- * the homepage universe runtime is never imported here.
- */
+/** Standalone /lab/ viewers; never imports the homepage runtime. */
 import {
   ACESFilmicToneMapping,
   BufferAttribute,
@@ -70,12 +67,10 @@ function blackHole({ renderer, camera, values }: Ctx): Experiment {
     {
       uTime: { value: 0 }, uSteps: { value: 300 }, uStepK: { value: 0.05 }, uDiskIn: { value: 3 }, uDiskOut: { value: 15 },
       uExposure: { value: 0.62 }, uBeaming: { value: 0.32 }, uStarDensity: { value: 1 }, uWeight: { value: 1 }, uDetail: { value: 5 },
-      uCorona: { value: 0 }, uTextRect: { value: new Vector4() }, uTextMask: { value: 0 }, uAspect: { value: new Vector2(1, 1) },
+      uCorona: { value: 0 }, uSkyOnly: { value: 0 }, uPixelAngle: { value: 0.0008 }, uTextRect: { value: new Vector4() }, uTextMask: { value: 0 }, uAspect: { value: new Vector2(1, 1) },
     },
     camera,
   );
-  // Optics render once into a half-float target; the composer blooms a copy and the
-  // shadow pass restores the darkness from the optic alpha (same pipeline as the homepage).
   const optic = new WebGLRenderTarget(2, 2, { type: HalfFloatType });
   const rt = new WebGLRenderTarget(2, 2, { type: HalfFloatType });
   const composer = new EffectComposer(renderer, rt);
@@ -162,7 +157,7 @@ function mandelbulb(ctx: Ctx): Experiment {
     frame(dt) {
       mat.uniforms.uTime.value += dt;
       renderer.render(scene, fsCam);
-      // Adaptive resolution: hold ~16 ms by scaling the internal buffer between 0.4x and 1x.
+      // Hold ~16 ms by scaling the buffer between 0.4× and 1×.
       acc += dt;
       frames++;
       if (acc > 1) {
@@ -221,7 +216,6 @@ function lorenz({ renderer, camera, values, stats }: Ctx): Experiment {
   let steps = 0;
   const params = (): LorenzParams => clampParams({ sigma: values.sigma, rho: values.rho, beta: values.beta });
   const write = (s: Vec3, j: number) => {
-    // Lorenz (x, y, z) → view (x, z - 25, y), scaled.
     pos[j] = s[0] * 0.06;
     pos[j + 1] = (s[2] - 25) * 0.06;
     pos[j + 2] = s[1] * 0.06;
@@ -246,7 +240,6 @@ function lorenz({ renderer, camera, values, stats }: Ctx): Experiment {
     state = [1, 1, 1];
     filled = 0;
     steps = 0;
-    // Warm start: integrate a full trail so the attractor is visible immediately.
     advance(N);
   };
   const orbit = () => {

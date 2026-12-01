@@ -32,8 +32,8 @@
   --starlight: #f4f4ef;
   --titanium: #9a9ea6;
   --titanium-strong: #d2d5da;
-  --titanium-text: #b3b7bf;
-  --text-guard: 0 1px 2px rgb(0 0 0 / 0.65), 0 0 18px rgb(2 2 2 / 0.85), 0 0 42px rgb(2 2 2 / 0.6);
+  --titanium-text: #c2c6cd;
+  --text-guard: 0 1px 2px rgb(0 0 0 / 0.6), 0 0 8px rgb(2 2 2 / 0.5);
   --signal: #7aa2f7;
   --signal-dim: rgb(122 162 247 / 0.35);
   --hairline: rgb(244 244 239 / 0.14);
@@ -130,7 +130,7 @@ a {
   transform: none;
 }
 
-/* ---------- Editorial primitives ---------- */
+/* Editorial primitives */
 
 .eyebrow {
   font-family: var(--font-display);
@@ -163,7 +163,7 @@ a {
   hyphens: manual;
   margin: 0 0 var(--space-5);
   text-wrap: balance;
-  text-shadow: 0 0 32px rgb(2 2 2 / 0.7), 0 2px 3px rgb(0 0 0 / 0.5);
+  text-shadow: 0 2px 3px rgb(0 0 0 / 0.45);
 }
 
 .lede {
@@ -250,7 +250,7 @@ code {
   padding: 0.08em 0.35em;
 }
 
-/* Editorial reveal: content is always visible; motion only adds a small settle. */
+/* Reveal never hides content: pending items stay at 30% opacity. */
 @media (prefers-reduced-motion: no-preference) {
   .js [data-reveal] {
     transition: transform var(--dur-reveal) var(--ease-out), opacity var(--dur-reveal) var(--ease-out);

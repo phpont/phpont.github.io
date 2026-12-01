@@ -1,4 +1,3 @@
-/** Shared GLSL chunks. All noise here is original value noise (no third-party code). */
 
 export const FULLSCREEN_VERT = /* glsl */ `
 varying vec2 vUv;
@@ -8,7 +7,6 @@ void main() {
 }
 `;
 
-/** Camera ray from the actual three.js camera (view offset included). */
 export const CAMERA_RAY = /* glsl */ `
 uniform vec3 uCamPos;
 uniform mat4 uCamWorld;
@@ -58,8 +56,8 @@ float fbm(vec3 p, int octaves) {
 }
 `;
 
-/** Procedural starfield sampled by direction, so lensing bends it coherently. */
 export const STARS = /* glsl */ `
+uniform float uPixelAngle; // angular size of one optic-buffer pixel (radians)
 vec3 starLayer(vec3 dir, float scale, float density, float size) {
   vec3 p = dir * scale;
   vec3 cell = floor(p);
@@ -68,9 +66,10 @@ vec3 starLayer(vec3 dir, float scale, float density, float size) {
   if (r.x < density) {
     vec3 starPos = cell + 0.15 + 0.7 * hash33(cell + 17.0);
     float d = length(cross(dir, normalize(starPos))) * scale;
-    float b = smoothstep(size, 0.0, d);
-    float temp = r.y;
-    vec3 tint = mix(vec3(0.62, 0.74, 1.0), vec3(1.0, 0.97, 0.92), temp);
+    // At least one pixel wide, energy-conserving: faint stars dim instead of flickering.
+    float eff = max(size, uPixelAngle * scale * 0.9);
+    float b = exp(-d * d / (eff * eff) * 2.0) * (size * size) / (eff * eff);
+    vec3 tint = mix(vec3(0.62, 0.74, 1.0), vec3(1.0, 0.97, 0.92), r.y);
     col = tint * b * (0.25 + 2.5 * pow(r.z, 6.0));
   }
   return col;
@@ -79,7 +78,6 @@ vec3 starfield(vec3 dir, float density) {
   vec3 c = starLayer(dir, 90.0, 0.08 * density, 0.06);
   c += starLayer(dir, 220.0, 0.10 * density, 0.08) * 0.55;
   c += starLayer(dir, 480.0, 0.12 * density, 0.10) * 0.3;
-  // Faint galactic band along a tilted great circle; makes lensing of the sky legible.
   vec3 bandN = normalize(vec3(0.25, 0.92, -0.3));
   float band = exp(-pow(dot(dir, bandN) / 0.16, 2.0));
   float dust = fbm(dir * 7.0, 4);

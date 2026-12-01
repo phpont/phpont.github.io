@@ -1,10 +1,4 @@
-/**
- * Lorenz system with fixed-step classical RK4.
- * Ported from DopeChaos `chaos-core` (crates/chaos-core/src/{lorenz,integrator}.rs,
- * https://github.com/phpont/DopeChaos), same author. Ported to TypeScript because
- * the site needs it in the browser without a WASM toolchain; behavior and error
- * handling mirror the Rust version.
- */
+/** Lorenz system with fixed-step RK4, ported from DopeChaos's Rust `chaos-core` (same errors and checks). */
 export interface LorenzParams {
   sigma: number;
   rho: number;
@@ -13,8 +7,8 @@ export interface LorenzParams {
 
 export const LORENZ_DEFAULTS: LorenzParams = { sigma: 10, rho: 28, beta: 8 / 3 };
 
-/** Parameter bounds exposed in the UI, chosen to keep trajectories bounded and cheap. */
-export const LORENZ_BOUNDS = {
+/** UI bounds that keep trajectories bounded and cheap. */
+const LORENZ_BOUNDS = {
   sigma: [1, 20],
   rho: [1, 60],
   beta: [0.5, 6],
@@ -31,7 +25,6 @@ const finite = (v: Vec3) => Number.isFinite(v[0]) && Number.isFinite(v[1]) && Nu
 
 export class LorenzStepError extends Error {}
 
-/** One RK4 step. Throws on invalid input, like the Rust `rk4_step` returning Err. */
 export function rk4Step(s: Vec3, p: LorenzParams, dt: number): Vec3 {
   if (!Number.isFinite(dt) || dt <= 0) throw new LorenzStepError('InvalidStep');
   if (!finite(s)) throw new LorenzStepError('NonFiniteState');
@@ -56,10 +49,7 @@ export function clampParams(p: LorenzParams): LorenzParams {
   return { sigma: c(p.sigma, LORENZ_BOUNDS.sigma), rho: c(p.rho, LORENZ_BOUNDS.rho), beta: c(p.beta, LORENZ_BOUNDS.beta) };
 }
 
-/**
- * Integrates `count` samples of the trajectory, skipping `transient` steps so the
- * samples lie on the attractor. Writes xyz triples into `out`.
- */
+/** Time-uniform samples after a transient, written as xyz triples. */
 export function sampleTrajectory(
   out: Float32Array,
   count: number,
@@ -80,12 +70,7 @@ export function sampleTrajectory(
   return s;
 }
 
-/**
- * Samples `count` points spaced evenly along the trajectory's arc length.
- * Time-uniform samples crowd where the flow is slow and leave the outer wings
- * sparse; arc-length spacing shows the whole attractor with even density.
- * The trajectory itself is the same RK4 integration.
- */
+/** Arc-length-uniform samples: time sampling crowds the slow regions and starves the outer wings. */
 export function sampleByArcLength(out: Float32Array, count: number, p: LorenzParams, dt = 0.004, steps = count * 6, transient = 2000): void {
   let s: Vec3 = [1, 1, 1];
   for (let i = 0; i < transient; i++) s = rk4Step(s, p, dt);

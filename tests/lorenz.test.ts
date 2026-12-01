@@ -63,7 +63,6 @@ describe('arc-length sampling', () => {
     const out = new Float32Array(5000 * 3);
     sampleByArcLength(out, 5000, LORENZ_DEFAULTS);
     expect(out.every(Number.isFinite)).toBe(true);
-    // Consecutive samples are roughly equidistant.
     const d = (i: number) => Math.hypot(out[i * 3 + 3] - out[i * 3], out[i * 3 + 4] - out[i * 3 + 1], out[i * 3 + 5] - out[i * 3 + 2]);
     const ds = Array.from({ length: 4000 }, (_, i) => d(i));
     const mean = ds.reduce((a, b) => a + b, 0) / ds.length;

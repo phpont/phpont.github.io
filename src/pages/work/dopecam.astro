@@ -4,54 +4,76 @@ import { SITE } from '../../content/evidence';
 ---
 
 <Article
-  title={`DopeCam: Android to Windows webcam over the LAN | ${SITE.name}`}
-  description="Case study of DopeCam: hardware H.264 on Android, RTP over the local network, native Media Foundation decoding and a Windows virtual camera, with no cloud relay."
+  title={`DopeCam: an Android phone as a Windows webcam over Wi-Fi | ${SITE.name}`}
+  description="How DopeCam turns an Android phone into a Windows webcam over the local network: hardware H.264 on the phone, RTP over the LAN, native decoding on Windows and a virtual camera any app can use."
   eyebrow="Selected work · DopeCam"
   heading="DopeCam"
-  lede="A lightweight, local-first bridge that turns an Android phone into a Windows webcam over the local network, with no account, telemetry or cloud relay."
+  lede="I wanted to use my phone as a webcam without a cable, an account, a subscription or a cloud service in the middle. DopeCam does that over the local network, with native apps on both ends."
 >
   <dl class="meta-list" slot="meta">
     <dt>Status</dt>
     <dd><span class="status" data-status="released">Released · v0.2.0 (2026-09-24)</span></dd>
     <dt>Platforms</dt>
-    <dd>Android (Java 17) · Windows 10/11 (C++20)</dd>
+    <dd>Android (Java 17) and Windows 10/11 (C++20)</dd>
     <dt>Links</dt>
-    <dd><a href="https://github.com/phpont/dopecam" target="_blank" rel="noopener">Source code</a> · <a href="https://github.com/phpont/dopecam/releases" target="_blank" rel="noopener">Releases</a></dd>
+    <dd><a href="https://github.com/phpont/dopecam" target="_blank" rel="noopener">Source code</a> · <a href="https://github.com/phpont/dopecam/releases" target="_blank" rel="noopener">Downloads</a></dd>
   </dl>
   <div class="article-body">
-    <h2>Why it exists</h2>
+    <h2>What it does</h2>
     <p>
-      The goal was simple: use a phone as a webcam without USB, accounts, subscriptions, browser runtimes, or sending
-      video through someone else’s servers. If the phone and the computer are on the same network, the shortest useful
-      path is the local network, and the architecture follows that assumption.
+      You open the app on an Android phone and the Windows client finds it on the same network. From the PC you pick
+      the front or rear camera, a quality preset and the zoom; rotation and mirroring are applied on the PC. The video
+      then shows up in Windows as an ordinary camera, so Meet, Discord, a browser or anything else that lists cameras can
+      use it without knowing DopeCam exists. The project’s README reports 30 fps in real browser and desktop apps.
     </p>
-    <h2>Pipeline</h2>
-    <pre class="pipeline" aria-label="DopeCam pipeline">Android: Camera2 → Surface → MediaCodec (H.264) → RTP sender
-   │  UDP discovery · TCP session control · RTP/H.264 video
-   ▼
-Windows: Media Foundation decode → D3D11 transforms + preview → virtual camera
-   ▼
-Meet · Discord · Chrome · other camera consumers</pre>
-    <p class="figure-note">Pipeline as documented in the project README. The 3D scene on the homepage is a conceptual illustration, not a screenshot.</p>
-    <h2>Design decisions</h2>
-    <ul>
-      <li><strong>Prefer latency over frame retention.</strong> A live camera should show the freshest useful frame; letting a queue grow produces a complete stream and a poor webcam.</li>
-      <li><strong>Encode on the phone.</strong> The platform H.264 encoder is used through a surface-based path, avoiding application-level frame copies.</li>
-      <li><strong>Keep transforms on the PC.</strong> Rotation and mirroring run on Windows with D3D11, so the phone only captures and encodes.</li>
-      <li><strong>Avoid runtime weight.</strong> Both clients use native platform UI; there is no Electron, WebView or Qt.</li>
-      <li><strong>Privacy as architecture.</strong> There is no cloud video path to switch off; it does not exist in the design.</li>
-    </ul>
-    <h2>What it does today</h2>
-    <ul>
-      <li>Automatic discovery on the local network, with manual IP connection as a fallback.</li>
-      <li>Front and rear camera selection, three quality presets, logarithmic zoom, 90° rotation and mirroring.</li>
-      <li>A Windows camera device that existing applications can use. The project README reports 30 fps output in real browser and desktop camera consumers.</li>
-      <li>Tag-based Android and Windows release builds through GitHub Actions.</li>
-    </ul>
-    <h2>Third-party code</h2>
+
+    <h2>How the video gets from the phone to the PC</h2>
+    <pre class="pipeline" aria-label="DopeCam pipeline">Phone     Camera2 → Surface → MediaCodec (H.264) → RTP sender
+              │   UDP for discovery · TCP for session control · RTP for video
+              ▼
+Windows   Media Foundation decode → D3D11 rotate/mirror + preview → virtual camera
+              ▼
+          Meet · Discord · Chrome · any app that lists cameras</pre>
     <p>
-      The DirectShow camera backend is <a href="https://github.com/tshino/softcam" target="_blank" rel="noopener">tshino/softcam</a>
-      (MIT), pinned and fetched at build time rather than vendored.
+      The camera writes straight into the encoder’s input surface, so frames are not copied through application memory
+      on the phone. The phone’s hardware H.264 encoder does the heavy lifting, and the stream goes out as RTP. Discovery,
+      session control and video use three separate channels: UDP to find the phone, TCP to control the session, RTP for
+      the frames. If discovery is blocked by the router, you can type the phone’s IP instead.
+    </p>
+    <p>
+      On Windows, Media Foundation decodes the stream, Direct3D 11 handles the rotation, mirroring and the preview, and
+      a virtual camera publishes the result. The DirectShow camera backend is
+      <a href="https://github.com/tshino/softcam" target="_blank" rel="noopener">tshino/softcam</a> (MIT), fetched at a
+      pinned revision during the build rather than copied into the repository.
+    </p>
+    <p class="figure-note">The pipeline above follows the project’s README. The 3D scene on the homepage is an illustration; the screen in it shows this site, not the DopeCam interface.</p>
+
+    <h2>Decisions that shaped it</h2>
+    <p>
+      <strong>Fresh frames over complete frames.</strong> A webcam that falls behind should drop frames, not queue them.
+      A growing queue gives you a technically complete stream and a call where you answer questions two seconds late,
+      so the pipeline favours latency.
+    </p>
+    <p>
+      <strong>The phone encodes, the PC transforms.</strong> Phones have dedicated media hardware, so encoding stays
+      there. Rotation and mirroring cost GPU time that the desktop has to spare, so they happen on Windows and the phone
+      only captures and encodes.
+    </p>
+    <p>
+      <strong>Native on both sides.</strong> No Electron, WebView or Qt. Both clients are small and close to the
+      platform APIs they depend on, which matters for something that runs all day in the background.
+    </p>
+    <p>
+      <strong>No cloud path at all.</strong> When the phone and the PC sit on the same desk, the shortest route is the
+      local network. There is no account, telemetry, relay or remote storage, so privacy is a property of the design,
+      not a setting.
+    </p>
+
+    <h2>Getting it</h2>
+    <p>
+      Releases are built by GitHub Actions from version tags. v0.2.0 ships an Android APK and a Windows x64 build. The
+      next step the README mentions is making the quality presets adapt to the device, network and battery instead of
+      being fixed profiles.
     </p>
   </div>
 </Article>

@@ -5,7 +5,7 @@ import LabPage from '../../components/LabPage.astro';
 <LabPage
   mode="black-hole"
   title="Real-time black hole renderer"
-  description="How the black hole on this site is rendered: per-pixel RK4 integration of light paths around a non-rotating black hole, a procedural accretion disk, lensed stars and HDR post-processing."
+  description="How the black hole on this site is rendered: per-pixel RK4 integration of light paths around a non-rotating black hole, validated against the Binet equation, a slab-shaded procedural disk, a filtered photon ring and a cinematic HDR pipeline."
   heading="Black hole renderer"
   lede="Light paths around a non-rotating black hole, integrated per pixel in real time. It is the renderer behind the homepage."
   fallback="WebGL 2 is unavailable here, so the live renderer cannot start. The text below describes how it works."
@@ -19,10 +19,13 @@ import LabPage from '../../components/LabPage.astro';
   <p>
     Units are Schwarzschild radii (R<sub>s</sub> = 1). For every pixel a camera ray is integrated as a null geodesic
     using the Cartesian form of the photon equation of motion, <code>x″ = −(3/2) h² x / r⁵</code>, where
-    <code>h = |x × x′|</code> is conserved. Integration is fourth-order Runge–Kutta with a step proportional to the
-    distance from the hole, so rays near the photon sphere take small steps. Rays that cross the horizon, or that are
-    still orbiting when the step budget ends, render as darkness; rays that escape sample a procedural starfield in their
-    final direction, which is why the stars bend coherently around the shadow.
+    <code>h = |x × x′|</code> is conserved. In this parametrization the speed is not constant (the invariant is
+    <code>|x′|² − h²/r³</code>), so the velocity is never renormalized during integration. A CPU mirror of the shader
+    integrator is tested in double precision against an independent solution of the Binet equation: deflection errors
+    are around 10⁻⁶ rad, and the production step size keeps the escape direction within about 0.15 pixel of a
+    reference integration at 1080p. Rays that cross the horizon, or that are still orbiting when the step budget ends,
+    render as darkness; escaping rays sample a filtered procedural starfield in their final direction, which is why
+    stars stretch tangentially near the shadow.
   </p>
   <p>
     This is a Schwarzschild (non-rotating) model. It does not model spin (Kerr), and the dark region you see is the
@@ -30,24 +33,34 @@ import LabPage from '../../components/LabPage.astro';
   </p>
   <h2>Accretion disk</h2>
   <p>
-    A geometrically thin disk between 3 R<sub>s</sub> (the innermost stable circular orbit) and 15 R<sub>s</sub>. Each
-    crossing of the disk plane is shaded, which produces the lensed image arching over the shadow and the thin ring
-    beneath it. The texture is multi-octave, domain-warped noise sampled in a co-rotating frame with angular velocity
-    proportional to r<sup>−3/2</sup>; two phases are cross-faded so differential rotation never shears the texture
-    indefinitely. Brightness follows a thin-disk falloff. Doppler beaming and gravitational redshift are approximated and
-    mixed in partially: this is an artistic choice for the palette, not a radiative-transfer result.
+    The disk lies between 3 R<sub>s</sub> (the innermost stable circular orbit) and 15 R<sub>s</sub>. Each crossing of
+    the disk plane is shaded as a slab of finite optical depth: a ray crossing at grazing incidence meets more matter
+    (<code>τ = τ₀ / |cos θ|</code>, intensity <code>S·(1 − e<sup>−τ</sup>)</code>), which gives the bright, partly
+    opaque look of a thick disk without marching through a volume. The plasma texture is domain-warped noise in a
+    frame rotating with angular velocity ∝ r<sup>−3/2</sup>, cross-faded between two phases so differential rotation
+    never shears without bound. Doppler beaming and gravitational redshift are approximated and mixed in partially; this
+    is an artistic choice, not a radiative-transfer result.
+  </p>
+  <h2>Photon ring and filtering</h2>
+  <p>
+    Images of the disk after the second plane crossing are exponentially thin and would alias into dotted lines. They
+    are replaced by an analytic ring at the critical impact parameter, drawn as a Gaussian whose width is the pixel’s
+    footprint and whose energy is conserved, attenuated by whatever plasma lies in front of it.
   </p>
   <h2>Image pipeline</h2>
   <p>
-    The optics run in a reduced-resolution half-float target, then the scene is composed in linear HDR, bloomed above a
-    threshold, and tone mapped (ACES) and converted to sRGB exactly once. On the homepage the shadow is written to an
-    alpha mask and restored after bloom, so the glow never fills the shadow.
+    The optics run at native resolution in a half-float target on capable GPUs. The frame is composed in linear HDR
+    with 4× MSAA for geometry, then a wide threshold bloom (halation), a quarter-resolution anamorphic streak on the
+    hottest highlights, a pass that restores the shadow’s darkness, and ACES tone mapping with sRGB conversion exactly
+    once. When the black hole is outside the frame, the integration is skipped and only the sky is sampled.
   </p>
-  <h2>Alternatives considered</h2>
+  <h2>Alternatives measured</h2>
   <p>
-    Eric Bruneton’s precomputed approach (BSD-3) gives very high quality starfield filtering using lookup tables and large
-    star textures. The site uses its own procedural sky, so direct integration was simpler to control, needs no external
-    assets, and measured about 10.6 ms per frame (GPU time, p50) for the hero at 1920 × 1080 on a GTX 1070.
+    A table-driven method in the spirit of Eric Bruneton’s precomputed black hole shader (rays tabulated per launch
+    angle, disk intersections in constant time) was implemented and benchmarked with the same camera and material. It
+    was about three times faster, but its quantized tables misplaced fine plasma structure (two to four times the
+    error of direct integration against a supersampled reference), and the table depends on the camera’s distance,
+    which would need rebuilding during camera motion. Direct integration was kept.
   </p>
   <p><a class="text-link" href="https://github.com/phpont/phpont.github.io" target="_blank" rel="noopener">Source code <span class="arrow" aria-hidden="true">↗</span></a></p>
 </LabPage>

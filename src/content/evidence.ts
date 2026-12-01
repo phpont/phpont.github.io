@@ -1,9 +1,4 @@
-/**
- * Single source of truth for public claims. Every entry was checked against
- * GitHub (read-only API) on VERIFIED_AT. Statuses describe the state observed
- * at that date; they are not live data and the visitor's browser never calls
- * the GitHub API.
- */
+/** Every public claim, as verified on VERIFIED_AT. Static: the browser never calls GitHub. */
 export const VERIFIED_AT = '2026-12-01';
 
 export const SITE = {
@@ -20,7 +15,6 @@ export const CONTACT = {
   email: 'paulohponta@gmail.com',
   github: 'https://github.com/phpont',
   linkedin: 'https://www.linkedin.com/in/paulo-pontarolo/',
-  hackerone: 'https://hackerone.com/gudangsolto',
 } as const;
 
 export type ContributionStatus = 'merged' | 'open';
@@ -29,14 +23,18 @@ export interface Contribution {
   slug: string;
   project: string;
   repo: string;
+  /** Page headline; `title` is the pull request's own title. */
+  headline: string;
   title: string;
   pr: { number: number; url: string; openedAt: string; mergedAt?: string };
   issue?: { label: string; url: string };
   status: ContributionStatus;
-  /** Status detail as observed on VERIFIED_AT. */
   statusNote: string;
   area: string;
+  /** One line for the homepage list. */
+  brief: string;
   summary: string;
+  context: string[];
   problem: string[];
   change: string[];
   validation: string[];
@@ -49,6 +47,7 @@ export const CONTRIBUTIONS: Contribution[] = [
     slug: 'rust-analyzer',
     project: 'rust-analyzer',
     repo: 'rust-lang/rust-analyzer',
+    headline: 'A false type error on diverging array repeats',
     title: 'Reinfer the never type in array repeat expressions',
     pr: {
       number: 23232,
@@ -60,18 +59,22 @@ export const CONTRIBUTIONS: Contribution[] = [
     status: 'merged',
     statusNote: 'Merged on 2026-08-26.',
     area: 'Language tooling · type inference',
+    brief: 'Stopped a false type error on `[x; N]` when `x` never returns, matching what rustc does.',
     summary:
-      'Fixed false-positive type mismatches in array repeat expressions whose initializer diverges, aligning rust-analyzer with how rustc applies the never-type coercion.',
+      'rust-analyzer reported a type error the compiler does not report, in array expressions like `[x; N]` whose value never returns. The fix makes its inference follow rustc here.',
+    context: [
+      'rust-analyzer is the language server behind most Rust editors. It has its own type checker, written to match rustc, so it can show types and errors while you type. When the two disagree, people see red squiggles for code that compiles.',
+    ],
     problem: [
-      'An array repeat expression such as `[expr; N]` could report a type mismatch when the initializer diverged (its type is `!`) and the element type still had to be inferred from later context.',
-      'The cause was that `infer_expr` constrained the fresh inference variable for the element type to `!` too early, before the surrounding code could determine the real element type.',
+      'In an array repeat expression, `[value; N]`, the element type is usually taken from `value`. If `value` diverges (a `panic!()`, a `return`, a `loop {}`), its type is `!`, the never type, which can turn into any other type. The real element type then comes from how the array is used later.',
+      'rust-analyzer fixed the element type to `!` as soon as it saw the diverging value. When later code needed, say, `[u32; N]`, it reported a mismatch that rustc does not.',
     ],
     change: [
-      'Switched this inference path to the existing `infer_expr_suptype_coerce_never` helper, so a diverging initializer is coerced instead of fixing the element type to `!`.',
-      'The pull request documents the matching rustc behavior: `check_expr_repeat` checks the element against a fresh variable through `check_expr_has_type_or_error`, which applies a `NeverToAny` adjustment before the subtype check.',
-      'Added a minimal regression test next to the existing never-type reinference tests in `hir-ty`.',
+      'rust-analyzer already had a helper for this situation, `infer_expr_suptype_coerce_never`, which lets a diverging expression coerce to the type that is eventually inferred. I routed array repeat expressions through it instead of plain `infer_expr`.',
+      'This mirrors rustc: its `check_expr_repeat` checks the element against a fresh type variable through `check_expr_has_type_or_error`, which inserts a `NeverToAny` adjustment before the subtype check. I linked those lines in the pull request so the reasoning could be checked against the compiler.',
+      'I added a regression test next to the existing never-type tests. The whole change is about twenty lines.',
     ],
-    validation: ['`cargo test -p hir-ty`', '`cargo clippy -p hir-ty --all-targets`', '`cargo lint`', '`cargo test`'],
+    validation: ['The `hir-ty` test suite and the full test suite', 'Clippy on `hir-ty` and the project’s own lint task'],
     files: ['crates/hir-ty/src/infer/expr.rs', 'crates/hir-ty/src/tests/never_type.rs'],
     diff: { additions: 20, deletions: 1 },
   },
@@ -79,6 +82,7 @@ export const CONTRIBUTIONS: Contribution[] = [
     slug: 'rust-compiler',
     project: 'Rust compiler',
     repo: 'rust-lang/rust',
+    headline: 'A skipped Windows debugger test, brought back',
     title: 'compiletest: add the auxiliary dylib path for CDB tests',
     pr: {
       number: 161793,
@@ -89,19 +93,23 @@ export const CONTRIBUTIONS: Contribution[] = [
     status: 'open',
     statusNote: 'Open, under review. Not merged.',
     area: 'Compiler infrastructure · Windows debuginfo tests',
+    brief: 'Traced why a Windows debugger test was being skipped (a missing DLL path) and proposed the fix.',
     summary:
-      'Proposed fix for CDB debuginfo tests on Windows that failed because the generated executable could not find its auxiliary DLL.',
+      'A Windows debugger test was being skipped because the test program could not find a DLL it depends on. I traced the failure and proposed a fix in the test harness.',
+    context: [
+      'compiletest is the harness that runs the Rust compiler’s own test suite. Its debuginfo tests compile a small program, run it under a debugger (GDB, LLDB, or CDB on Windows) and check what the debugger shows. Some tests carry `ignore-cdb` because they did not work under CDB.',
+    ],
     problem: [
-      'While investigating rust-lang/rust#134469 on `x86_64-pc-windows-msvc`, the CDB variant of `issue-13213.rs` failed while loading the debuggee, not while initializing CDB.',
-      'The auxiliary dylib directory was missing from the runtime search path, so the executable exited with `0xc0000135` because `issue_13213_aux.dll` could not be found.',
+      'While looking into rust-lang/rust#134469 I reproduced one of those tests, `issue-13213.rs`, on `x86_64-pc-windows-msvc`. CDB itself started fine. The program under test did not: it exited with `0xc0000135`, Windows’ “DLL not found”.',
+      'The test builds an auxiliary library as a DLL. The directory holding it was never added to the runtime search path, so the debuggee could not load `issue_13213_aux.dll`.',
     ],
     change: [
-      'Pass `aux_output_dir_name()` through compiletest’s existing `aux_path` mechanism, so `compose_and_run` adds the auxiliary dylib directory to the runtime search path.',
-      'With the path in place the CDB variant runs, so the proposal removes the old `ignore-cdb` directive from the test.',
+      'compiletest already has a mechanism for this, `aux_path`, which `compose_and_run` uses to extend the runtime search path. The CDB path was not passing the auxiliary output directory to it. I passed `aux_output_dir_name()` through.',
+      'With the path in place the CDB variant of the test runs and passes, so the change also removes its `ignore-cdb` line. Three lines changed in each of two files.',
     ],
     validation: [
-      '`./x test tests/debuginfo/issue-13213.rs --force-rerun` on x86_64-pc-windows-msvc',
-      '`./x test src/tools/compiletest --force-rerun`',
+      'The test itself, forced to rerun, on x86_64-pc-windows-msvc',
+      'compiletest’s own tests',
     ],
     files: ['src/tools/compiletest/src/runtest/debuginfo.rs', 'tests/debuginfo/issue-13213.rs'],
     diff: { additions: 3, deletions: 3 },
@@ -110,6 +118,7 @@ export const CONTRIBUTIONS: Contribution[] = [
     slug: 'vector',
     project: 'Vector',
     repo: 'vectordotdev/vector',
+    headline: 'Histogram updates that got slower over time',
     title: 'prometheus_remote_write: stop retaining histogram sample history',
     pr: {
       number: 27244,
@@ -120,21 +129,24 @@ export const CONTRIBUTIONS: Contribution[] = [
     status: 'open',
     statusNote: 'Open, under review. Not merged.',
     area: 'Observability · metrics pipeline',
+    brief: 'Histogram updates in the Prometheus remote write sink now cost the same however long a series lives.',
     summary:
-      'Proposed change that keeps incremental histogram state in the Prometheus remote write sink bounded by the number of configured buckets instead of the number of received samples.',
+      'In Vector’s Prometheus remote write sink, the work done for each histogram update grew with the series’ history. I proposed keeping only what the output needs: bucket counts, a count and a sum.',
+    context: [
+      'Vector is an open-source pipeline for logs and metrics. Its `prometheus_remote_write` sink sends metrics to Prometheus-compatible backends. Incremental histograms arrive as a stream of new observations that the sink has to fold into running totals.',
+    ],
     problem: [
-      'The `prometheus_remote_write` sink normalized incremental histogram distributions by retaining their raw samples. On a continuously updated series every increment copied the accumulated samples, and encoding scanned them again to build buckets.',
-      'The work per update kept growing even though the exported histogram has a fixed set of buckets.',
+      'The sink normalized incremental histograms by keeping every raw sample it had received. Each update copied the accumulated samples, and encoding scanned them again to build the buckets.',
+      'For a long-lived series, every update cost more than the one before, even though what gets sent is a fixed set of buckets.',
     ],
     change: [
-      'For finite bucket boundaries, track bucket counts, total count and sum directly, so retained state is bounded by the configured buckets.',
-      'Other metric types and unsupported bucket configurations continue through the existing `MetricSet` path.',
-      'Kept the change inside the remote write sink. Converting distributions before shared normalization looked simpler but changed behavior when raw and aggregated histograms alternated on a series and when floating-point addition order mattered.',
-      'The separate histogram state has its own expiration, and the fast path still invokes `MetricSet` cleanup so inactive series expire.',
+      'When the configured buckets have finite boundaries, the sink now tracks per-bucket counts, the total count and the sum directly. Memory and work per update are bounded by the number of buckets. Other metric types, and bucket configurations the fast path does not support, still go through the existing `MetricSet` path.',
+      'I first tried converting distributions earlier, in the shared normalization code. It was simpler but changed behaviour when raw and aggregated histograms alternate on the same series, and when the order of floating-point additions matters, so I kept the change inside the sink.',
+      'The new state needs its own expiry. The fast path also still triggers `MetricSet` cleanup, so inactive series in the existing cache keep expiring.',
     ],
     validation: [
-      'Unit tests in the sink’s test module.',
-      'Local synthetic load: four `demo_logs` sources feeding one histogram series through `log_to_metric`, sent to a local HTTP receiver, plus a separate run against VictoriaMetrics.',
+      'Unit tests in the sink’s test module',
+      'A local load test: four `demo_logs` sources at one event per millisecond each, feeding one histogram series through `log_to_metric`, sent to a local HTTP receiver, plus a separate run against VictoriaMetrics',
     ],
     files: [
       'src/sinks/prometheus/remote_write/normalize.rs',
@@ -168,7 +180,7 @@ export const PROJECTS: Project[] = [
     kind: 'Android → Windows webcam bridge',
     status: 'Released · v0.2.0 (2026-09-24)',
     summary:
-      'Turns an Android phone into a Windows camera over the local network: hardware H.264 encoding on the phone, RTP over the LAN, native decoding and D3D11 rendering on Windows, published as a virtual camera. No account, telemetry or cloud relay.',
+      'Use an Android phone as a webcam on Windows, over your own Wi-Fi. The phone encodes video in hardware, the PC decodes and shows it as a regular camera that Meet, Discord or a browser can pick. No cable, account or cloud service in between.',
     stack: ['Java 17 · Camera2 · MediaCodec', 'C++20 · Media Foundation · D3D11', 'RTP / H.264'],
     links: [
       { label: 'Read the case study', href: '/work/dopecam/' },
@@ -180,14 +192,11 @@ export const PROJECTS: Project[] = [
     slug: 'dopeflashcards',
     name: 'DopeFlashCards',
     kind: 'Local-first flashcard system',
-    status: 'In development · M1 on main, M2 in review',
+    status: 'In development · not yet public',
     summary:
-      'An offline-first study system where Rust owns the domain and the web UI. SQLite compiled to WebAssembly persists data through OPFS in a dedicated worker, with a Web Lock giving one browsing context ownership of the database.',
-    stack: ['Rust · Dioxus', 'SQLite WASM · OPFS', 'Web/PWA · Playwright'],
-    links: [
-      { label: 'Read the case study', href: '/work/dopeflashcards/' },
-      { label: 'Source code', href: 'https://github.com/phpont/DopeFlashCards' },
-    ],
+      'A flashcard app that keeps your decks and study history on your own device and works fully offline. It runs in the browser, written in Rust, with a real SQLite database stored locally.',
+    stack: ['Rust · Dioxus', 'SQLite (WebAssembly) · OPFS', 'Installable web app'],
+    links: [{ label: 'Read the case study', href: '/work/dopeflashcards/' }],
   },
 ];
 
@@ -198,11 +207,7 @@ export interface Experience {
   areas: string[];
 }
 
-/**
- * Professional work on private codebases. Described at a high level only;
- * client names, screens, architecture and data stay private until the
- * owner authorizes a named case study.
- */
+/** Private codebases: described at a high level; no client names, screens or data. */
 export const EXPERIENCE: Experience[] = [
   {
     title: 'Commercial operations software',
@@ -230,15 +235,20 @@ export const EXPERIENCE: Experience[] = [
 export interface LabEntry {
   slug: string;
   name: string;
+  project: string;
   summary: string;
   origin: string;
   source: ProjectLink;
+  /** Listed in the homepage lab (the black hole is the hero, not a lab entry). */
+  featured: boolean;
 }
 
 export const LAB: LabEntry[] = [
   {
     slug: 'black-hole',
     name: 'Black hole renderer',
+    project: 'This site',
+    featured: false,
     summary:
       'Per-pixel integration of light paths around a non-rotating black hole, with a procedural accretion disk, lensed starfield and HDR bloom. It is the renderer behind this page.',
     origin: 'Written for this site.',
@@ -247,17 +257,19 @@ export const LAB: LabEntry[] = [
   {
     slug: 'lorenz-attractor',
     name: 'Lorenz attractor',
-    summary:
-      'The Lorenz system integrated with fixed-step fourth-order Runge–Kutta, with bounded σ, ρ, β and time step. The trajectory you see is the computed one.',
-    origin: 'Ported to TypeScript from the Rust core of DopeChaos.',
-    source: { label: 'DopeChaos source', href: 'https://github.com/phpont/DopeChaos' },
+    project: 'DopeChaos',
+    featured: true,
+    summary: 'A numerical exploration of chaotic dynamical systems, starting with the Lorenz attractor.',
+    origin: 'Original in Rust (DopeChaos). The trajectory on this page is the same fixed-step RK4 integration, ported to TypeScript.',
+    source: { label: 'Source repository', href: 'https://github.com/phpont/DopeChaos' },
   },
   {
     slug: 'mandelbulb',
     name: 'Mandelbulb',
-    summary:
-      'Sphere-traced Mandelbulb using the standard distance estimator, with bounded power and iteration counts and resolution that adapts to frame time.',
-    origin: 'Ported to GLSL from the WGSL shader of a Rust/wgpu viewer.',
-    source: { label: 'Mandelbulb viewer source', href: 'https://github.com/phpont/3d_fractal_rust' },
+    project: '3d_fractal_rust',
+    featured: true,
+    summary: 'A study of three-dimensional fractal geometry using distance estimation and GPU ray marching.',
+    origin: 'Original in Rust, wgpu and WGSL. Rendered here by a GLSL port of the same distance estimator.',
+    source: { label: 'Source repository', href: 'https://github.com/phpont/3d_fractal_rust' },
   },
 ];

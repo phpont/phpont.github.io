@@ -11,8 +11,6 @@ export const ANCHORS: Vector3[] = [
   new Vector3(240, -6, 0),
 ];
 
-export const CHAPTERS = ['monument', 'formation', 'systems', 'exhibition', 'constellation', 'complexity', 'horizon'] as const;
-
 export interface Pose {
   pos: Vector3;
   target: Vector3;
@@ -20,35 +18,36 @@ export interface Pose {
   /** Where the target projects on screen, as a fraction of width/height from top-left. */
   shift: [number, number];
   roll: number;
+  /** Subject radius for fitSubject; 0 = framed by hand. */
+  radius: number;
 }
 
-const pose = (anchor: number, off: [number, number, number], tgt: [number, number, number], fov: number, shift: [number, number], roll = 0): Pose => ({
+const pose = (anchor: number, off: [number, number, number], tgt: [number, number, number], fov: number, shift: [number, number], roll = 0, radius = 0): Pose => ({
   pos: ANCHORS[anchor].clone().add(new Vector3(...off)),
   target: ANCHORS[anchor].clone().add(new Vector3(...tgt)),
   fov,
   shift,
   roll,
+  radius,
 });
 
-/** Desktop (landscape) poses; chapters with two entries pan across sub-subjects. */
 const DESKTOP: Pose[][] = [
-  [pose(0, [0, 2.0, 21], [0, 0, 0], 33, [0.73, 0.45], 0)],
-  [pose(1, [-2, 3.5, 25], [0, 0, 0], 34, [0.7, 0.5])],
-  [pose(2, [-8, 8.5, 24], [0, 0, 0], 34, [0.27, 0.52])],
-  [pose(3, [-1.2, 1.8, 14], [0.6, 0.2, -0.4], 36, [0.8, 0.52]), pose(3, [19, 1.5, 15], [16, -1, 0], 36, [0.3, 0.5])],
-  [pose(4, [0, 1.5, 23], [0, 0.6, 0], 34, [0.73, 0.5])],
-  [pose(5, [0, 1.2, 15], [1.2, 0, 0], 40, [0.47, 0.5]), pose(5, [5, 1.0, 12.5], [5.0, 0.3, -2.5], 40, [0.3, 0.45])],
+  [pose(0, [0, 1.53, 15.93], [0, 0, 0], 33, [0.72, 0.36], -0.035)],
+  [pose(1, [-2, 3.5, 25], [0, 0, 0], 34, [0.7, 0.5], 0, 11)],
+  [pose(2, [-6, 5.5, 29], [0, 0.2, 0], 34, [0.25, 0.5], 0, 4.8)],
+  [pose(3, [0.2, 1.6, 20], [0.4, 0.3, -0.4], 34, [0.66, 0.5], 0, 5.2), pose(3, [19, 1.5, 15], [16, -1, 0], 36, [0.3, 0.5], 0, 3.4)],
+  [pose(4, [0.6, 1.5, 30], [0.6, 0.4, 0], 34, [0.7, 0.5], 0, 6.2)],
+  [pose(5, [-0.6, 1.0, 13], [-0.6, 0.1, 1.0], 40, [0.68, 0.5], 0, 3.6), pose(5, [5.0, 0.8, 9.5], [5.0, 0.3, -2.5], 40, [0.32, 0.5], 0, 4.1)],
   [pose(6, [0, 3.5, 12], [0, 2.2, -30], 42, [0.5, 0.42])],
 ];
 
-/** Portrait poses: subject in the upper/central region, deliberate crops and diagonals. */
 const PORTRAIT: Pose[][] = [
   [pose(0, [0, 2.6, 20], [0, 0, 0], 62, [0.54, 0.31], -0.38)],
-  [pose(1, [0, 3.5, 30], [0, 0, 0], 52, [0.5, 0.3])],
-  [pose(2, [-5, 8, 27], [0, 0, 0], 52, [0.5, 0.28])],
-  [pose(3, [-1.4, 2.6, 22], [-1.4, 0.3, -0.4], 54, [0.5, 0.3]), pose(3, [17, 1.5, 21], [16.8, -0.4, -1], 54, [0.5, 0.3])],
-  [pose(4, [0, 1.5, 27], [0, 0.4, 0], 52, [0.5, 0.27])],
-  [pose(5, [2.2, 1.2, 26], [2.2, 0.2, -0.5], 56, [0.5, 0.27]), pose(5, [5, 1.0, 16], [5.0, 0.3, -2.5], 56, [0.5, 0.27])],
+  [pose(1, [0, 3.5, 30], [0, 0, 0], 52, [0.5, 0.3], 0, 11)],
+  [pose(2, [-5, 8, 27], [0, 0, 0], 52, [0.5, 0.28], 0, 4.8)],
+  [pose(3, [0.1, 2.6, 22], [0.1, 0.3, -0.4], 54, [0.5, 0.3], 0, 6), pose(3, [17, 1.5, 21], [16.8, -0.4, -1], 54, [0.5, 0.3], 0, 3.4)],
+  [pose(4, [0.6, 1.5, 31], [0.6, 0.4, 0], 56, [0.5, 0.28], 0, 6.2)],
+  [pose(5, [-0.6, 1.0, 19], [-0.6, 0.1, 1.0], 56, [0.5, 0.28], 0, 3.6), pose(5, [5.0, 0.8, 13], [5.0, 0.3, -2.5], 56, [0.5, 0.28], 0, 4.1)],
   [pose(6, [0, 3.5, 12], [0, 9, -30], 60, [0.5, 0.5])],
 ];
 
@@ -61,7 +60,6 @@ export interface ScrollState {
   to: number;
   /** Eased transition progress between `from` and `to`. */
   mix: number;
-  /** Raw (linear) transition progress, for capture tooling. */
   raw: number;
   /** Progress through the current chapter's own scroll length (0..1). */
   intra: number;
@@ -72,6 +70,9 @@ export class ChapterTrack {
   private heights: number[] = [];
   private vh = 1;
 
+  /** Document top of the element that starts each chapter's second shot (if any). */
+  private subTops = new Map<number, number>();
+
   constructor(private sections: HTMLElement[]) {
     this.measure();
   }
@@ -81,6 +82,19 @@ export class ChapterTrack {
     this.vh = window.innerHeight;
     this.tops = this.sections.map((s) => s.getBoundingClientRect().top + sy);
     this.heights = this.sections.map((s) => s.offsetHeight);
+    this.subTops.clear();
+    this.sections.forEach((sec, i) => {
+      const second = sec.querySelectorAll<HTMLElement>('[data-shot], [data-exhibit]')[1];
+      if (second) this.subTops.set(i, second.getBoundingClientRect().top + sy);
+    });
+  }
+
+  /** 0 → 1 as the chapter's second article enters the viewport. */
+  subShot(chapter: number, scrollY: number, intra: number): number {
+    const top = this.subTops.get(chapter);
+    if (top === undefined) return intra;
+    const t = (scrollY - (top - 0.9 * this.vh)) / (0.5 * this.vh);
+    return Math.min(1, Math.max(0, t));
   }
 
   sectionTop(i: number): number {
@@ -93,6 +107,8 @@ export class ChapterTrack {
 
   /** Scroll position where the transition into chapter i starts and how long it lasts. */
   transitionWindow(i: number): [number, number] {
+    // Leave the hero only once the name is mostly gone; arrive as the About copy is readable.
+    if (i === 1) return [this.tops[i] - 0.45 * this.vh, 0.45 * this.vh];
     return [this.tops[i] - 0.85 * this.vh, 0.7 * this.vh];
   }
 
@@ -117,26 +133,25 @@ export class ChapterTrack {
   }
 }
 
-export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 /** Frame-rate independent exponential smoothing factor. */
 export const damp = (lambda: number, dt: number) => 1 - Math.exp(-lambda * dt);
 
-/** Pose of a chapter at a given intra-chapter progress. */
-export function chapterPose(poses: Pose[][], chapter: number, intra: number, out: Pose): Pose {
+export function chapterPose(poses: Pose[][], chapter: number, shot: number, out: Pose): Pose {
   const list = poses[chapter];
   if (list.length === 1) return copyPose(list[0], out);
-  const t = easeInOut(Math.min(1, Math.max(0, (intra - 0.15) / 0.55)));
-  return lerpPose(list[0], list[1], t, out);
+  return lerpPose(list[0], list[1], easeInOut(shot), out);
 }
 
-export function copyPose(p: Pose, out: Pose): Pose {
+function copyPose(p: Pose, out: Pose): Pose {
   out.pos.copy(p.pos);
   out.target.copy(p.target);
   out.fov = p.fov;
   out.shift[0] = p.shift[0];
   out.shift[1] = p.shift[1];
   out.roll = p.roll;
+  out.radius = p.radius;
   return out;
 }
 
@@ -147,7 +162,22 @@ export function lerpPose(a: Pose, b: Pose, t: number, out: Pose): Pose {
   out.shift[0] = a.shift[0] + (b.shift[0] - a.shift[0]) * t;
   out.shift[1] = a.shift[1] + (b.shift[1] - a.shift[1]) * t;
   out.roll = a.roll + (b.roll - a.roll) * t;
+  out.radius = a.radius + (b.radius - a.radius) * t;
   return out;
 }
 
-export const newPose = (): Pose => ({ pos: new Vector3(), target: new Vector3(), fov: 35, shift: [0.5, 0.5], roll: 0 });
+export const newPose = (): Pose => ({ pos: new Vector3(), target: new Vector3(), fov: 35, shift: [0.5, 0.5], roll: 0, radius: 0 });
+
+/** Backs the camera off until the subject's sphere fits the screen region opposite the text. */
+export function fitSubject(pose: Pose, aspect: number): void {
+  if (pose.radius <= 0) return;
+  const [sx, sy] = pose.shift;
+  const halfW = Math.abs(sx - 0.5) < 0.05 ? 0.46 : Math.max(0.12, Math.min(Math.abs(sx - 0.5), sx < 0.5 ? sx : 1 - sx) - 0.02);
+  const halfH = Math.max(0.12, Math.min(sy, 1 - sy) - 0.03);
+  const t = Math.tan((pose.fov * Math.PI) / 360);
+  const theta = Math.min(Math.atan(t * aspect * halfW * 2), Math.atan(t * halfH * 2));
+  const needed = pose.radius / Math.sin(theta);
+  const dir = pose.pos.clone().sub(pose.target);
+  const d = dir.length();
+  if (d < needed) pose.pos.copy(pose.target).addScaledVector(dir, needed / d);
+}

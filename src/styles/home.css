@@ -1,4 +1,4 @@
-/* ---------- Universe layer ---------- */
+/* Universe layer */
 .universe {
   position: fixed;
   inset: 0;
@@ -18,7 +18,6 @@
 .universe-poster {
   transition: opacity 500ms var(--ease-out);
 }
-/* The poster belongs to the hero frame; it dims as the visitor leaves the hero (driven by JS when available). */
 .universe-poster img {
   object-position: 50% 50%;
 }
@@ -59,7 +58,7 @@ main {
   scroll-margin-top: 0;
 }
 
-/* ---------- 01 Monument ---------- */
+/* Monument */
 .hero {
   min-height: 100vh;
   min-height: 100svh;
@@ -90,16 +89,28 @@ main {
 .hero-last {
   display: block;
 }
+/* Quiet zones hug the text. */
+.hero-first,
+.hero-role,
+.hero-sub {
+  width: fit-content;
+}
 .wordmark {
   width: 100%;
   height: auto;
   overflow: visible;
-  filter: drop-shadow(0 0 28px rgb(122 162 247 / 0.16)) drop-shadow(0 2px 0 rgb(0 0 0 / 0.5));
+  /* Light wrap, driven from the scene by boot.ts. */
+  --wrap: 0.6;
+  --wrap-x: 4px;
+  --wrap-y: -2px;
+  filter: drop-shadow(var(--wrap-x) var(--wrap-y) 10px rgb(190 212 255 / calc(var(--wrap) * 0.55)))
+    drop-shadow(0 0 22px rgb(122 162 247 / calc(var(--wrap) * 0.22))) drop-shadow(0 2px 6px rgb(0 0 0 / 0.5));
 }
 .wm-sheen {
   mix-blend-mode: normal;
   opacity: 0.55;
 }
+
 .hero-role {
   text-shadow: var(--text-guard);
   margin: clamp(18px, 2.2vw, 40px) 0 0;
@@ -125,7 +136,7 @@ main {
   }
 }
 
-/* ---------- 02 Formation ---------- */
+/* Formation */
 .formation {
   min-height: 115vh;
   display: flex;
@@ -138,7 +149,7 @@ main {
   grid-column: 1 / span 6;
 }
 
-/* ---------- 03 Systems ---------- */
+/* Systems */
 .systems-head {
   grid-column: 7 / -1;
 }
@@ -197,7 +208,7 @@ main {
   color: var(--hairline-strong);
 }
 
-/* ---------- 04 Exhibition ---------- */
+/* Exhibition */
 .exhibition-head {
   grid-column: 1 / span 7;
 }
@@ -225,7 +236,7 @@ main {
   text-shadow: var(--text-guard);
 }
 .exhibit-name {
-  text-shadow: 0 0 36px rgb(2 2 2 / 0.75);
+  text-shadow: 0 2px 3px rgb(0 0 0 / 0.45);
   font-family: var(--font-display);
   font-weight: 780;
   font-stretch: 88%;
@@ -251,7 +262,7 @@ main {
   gap: 4px 28px;
 }
 
-/* ---------- 05 Constellation ---------- */
+/* Constellation */
 .constellation-head {
   grid-column: 1 / span 6;
 }
@@ -260,13 +271,11 @@ main {
   list-style: none;
   margin: var(--space-5) 0 0;
   padding: 0;
-  counter-reset: contrib;
 }
 .contrib {
-  border-top: 1px solid var(--hairline);
-  padding: var(--space-4) 0 var(--space-4) var(--space-4);
   position: relative;
-  transition: background-color var(--dur-fast) var(--ease-out);
+  padding: var(--space-4) 0 var(--space-4) var(--space-4);
+  border-top: 1px solid var(--hairline);
 }
 .contrib::before {
   content: '';
@@ -280,155 +289,104 @@ main {
 }
 .contrib[data-active='true']::before {
   background: var(--signal);
-  box-shadow: 0 0 12px var(--signal);
+  box-shadow: 0 0 10px var(--signal);
+}
+.contrib-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin: 0;
 }
 .contrib-project {
-  margin: 0;
   font-family: var(--font-display);
   font-size: 13px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--starlight);
-}
-.contrib-area {
-  color: var(--titanium-text);
   text-shadow: var(--text-guard);
-  letter-spacing: 0.04em;
-  text-transform: none;
-  margin-left: 10px;
 }
 .contrib-title {
-  overflow-wrap: anywhere;
-  text-shadow: var(--text-guard);
   font-family: var(--font-display);
   font-weight: 620;
-  font-size: clamp(20px, 0.9rem + 0.8vw, 28px);
-  line-height: 1.15;
-  margin: 8px 0 10px;
+  font-size: clamp(19px, 0.85rem + 0.7vw, 26px);
+  line-height: 1.2;
+  margin: 8px 0 6px;
+  overflow-wrap: anywhere;
+  text-shadow: var(--text-guard);
 }
 .contrib-title a {
   text-decoration: none;
 }
-.contrib-title a:hover {
+.contrib-title a:hover,
+.contrib-title a:focus-visible {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
-.contrib-focus {
-  margin-top: 6px;
-  min-height: 44px;
-  padding: 0 14px;
-  background: transparent;
-  color: var(--titanium-strong);
-  border: 1px solid var(--hairline-strong);
-  font: 500 13px/1 var(--font-display);
-  letter-spacing: 0.04em;
-  cursor: pointer;
+.contrib .body-text {
+  margin: 0;
 }
-.contrib-focus[aria-pressed='true'] {
-  border-color: var(--signal);
-  color: var(--starlight);
-}
-.constellation-note {
-  grid-column: 1 / span 6;
+.contrib-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+  margin: 6px 0 0;
+  font-family: var(--font-display);
   font-size: 13px;
-  color: var(--titanium-text);
+  letter-spacing: 0.04em;
+}
+.contrib-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--titanium-strong);
+  text-decoration: underline;
+  text-decoration-color: var(--hairline-strong);
+  text-underline-offset: 4px;
   text-shadow: var(--text-guard);
-  margin-top: var(--space-4);
-  max-width: 60ch;
+}
+.contrib-links a:hover,
+.contrib-links a:focus-visible {
+  color: var(--starlight);
+  text-decoration-color: var(--signal);
 }
 
-/* ---------- 06 Complexity ---------- */
-.complexity {
-  min-height: 140vh;
-}
+/* Complexity */
 .complexity-head {
-  grid-column: 1 / span 5;
+  grid-column: 1 / span 6;
 }
-.lab-controls {
+.experiment {
+  min-height: 110vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.experiment-left {
   grid-column: 1 / span 4;
-  display: grid;
-  gap: var(--space-3);
-  margin: var(--space-4) 0 0;
 }
-.lab-controls fieldset {
-  border: 1px solid var(--hairline);
-  margin: 0;
-  padding: 14px 16px 16px;
-  display: grid;
-  gap: 10px;
-  background: rgb(2 2 2 / 0.5);
+.experiment-right {
+  grid-column: 9 / -1;
 }
-.lab-controls legend {
+.experiment-name {
   font-family: var(--font-display);
-  font-size: 12px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--titanium-text);
+  font-weight: 720;
+  font-stretch: 90%;
+  font-size: clamp(32px, 1rem + 2.6vw, 64px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  margin: 10px 0 16px;
   text-shadow: var(--text-guard);
-  padding: 0 6px;
-}
-.lab-controls label {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  font-size: 14px;
-  color: var(--titanium-strong);
-  text-shadow: var(--text-guard);
-  gap: 4px;
-}
-.lab-controls output {
-  font-variant-numeric: tabular-nums;
-  color: var(--starlight);
-}
-.lab-controls input[type='range'] {
-  grid-column: 1 / -1;
-  width: 100%;
-  accent-color: var(--signal);
-  min-height: 28px;
-}
-.lab-button {
-  justify-self: start;
-  min-height: 40px;
-  padding: 0 16px;
-  background: transparent;
-  color: var(--starlight);
-  border: 1px solid var(--hairline-strong);
-  font: 500 13px/1 var(--font-display);
-  cursor: pointer;
-}
-.lab-button:hover {
-  border-color: var(--signal);
-}
-.lab-list {
-  grid-column: 8 / -1;
-  grid-row: 1 / span 3;
-  align-self: end;
-  list-style: none;
-  margin: 50vh 0 0;
-  padding: 0;
-}
-.lab-item {
-  border-top: 1px solid var(--hairline);
-  padding: var(--space-4) 0;
-}
-.lab-name {
-  text-shadow: var(--text-guard);
-  font-family: var(--font-display);
-  font-weight: 650;
-  font-size: clamp(22px, 1rem + 0.9vw, 30px);
-  margin: 0 0 8px;
-}
-.lab-name a {
-  text-decoration: none;
 }
 .lab-origin {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--titanium-text);
   text-shadow: var(--text-guard);
-  margin: 0 0 6px;
+  margin: 0 0 8px;
+  max-width: 46ch;
 }
 
-/* ---------- 07 Horizon ---------- */
+/* Horizon */
 .horizon {
   min-height: 100vh;
   display: flex;
@@ -476,7 +434,7 @@ main {
   padding-left: 8px;
 }
 
-/* ---------- Motion control ---------- */
+/* Motion control */
 .motion-toggle {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
@@ -516,7 +474,7 @@ main {
   border-bottom: 5px solid transparent;
 }
 
-/* ---------- Mobile: Ascension ---------- */
+/* Mobile */
 @media (max-width: 767.98px) {
   .grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -553,10 +511,9 @@ main {
   .exhibit-right,
   .constellation-head,
   .contrib-list,
-  .constellation-note,
   .complexity-head,
-  .lab-controls,
-  .lab-list,
+  .experiment-left,
+  .experiment-right,
   .horizon-copy {
     grid-column: 1 / -1;
   }
@@ -567,9 +524,10 @@ main {
   .systems-item {
     grid-template-columns: 36px 1fr;
   }
-  .lab-list {
-    grid-row: auto;
-    margin-top: 50svh;
+  .experiment {
+    min-height: 0;
+    padding-top: 58svh;
+    grid-row: auto !important;
   }
   .complexity {
     min-height: 0;
@@ -596,8 +554,7 @@ main {
 @media (min-width: 768px) and (max-width: 1100px) {
   .formation-copy,
   .constellation-head,
-  .contrib-list,
-  .constellation-note {
+  .contrib-list {
     grid-column: 1 / span 8;
   }
   .systems-head,

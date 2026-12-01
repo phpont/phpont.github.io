@@ -4,49 +4,66 @@ import { SITE } from '../../content/evidence';
 ---
 
 <Article
-  title={`DopeFlashCards: a local-first flashcard system in Rust | ${SITE.name}`}
-  description="Case study of DopeFlashCards: Rust and Dioxus, SQLite compiled to WebAssembly over OPFS, single-owner database coordination with Web Locks, and what is implemented versus in review."
+  title={`DopeFlashCards: offline-first flashcards in Rust | ${SITE.name}`}
+  description="Case study of DopeFlashCards, a flashcard app that keeps decks and study history on the user's device: Rust and Dioxus in the browser, SQLite compiled to WebAssembly on OPFS, one tab owning the database."
   eyebrow="Selected work · DopeFlashCards"
   heading="DopeFlashCards"
-  lede="A local-first, offline-first flashcard system where Rust owns the product domain and the web UI. It is in development: the first study loop is on main, larger milestones are in review."
+  lede="A flashcard app for people who want their decks and study history on their own device. It works fully offline, runs in the browser and stores everything in a real database on the machine."
 >
   <dl class="meta-list" slot="meta">
     <dt>Status</dt>
-    <dd><span class="status" data-status="dev">In development</span></dd>
-    <dt>License</dt>
-    <dd>AGPL-3.0-or-later</dd>
-    <dt>Links</dt>
-    <dd><a href="https://github.com/phpont/DopeFlashCards" target="_blank" rel="noopener">Source code</a></dd>
+    <dd><span class="status" data-status="dev">In development · not publicly released</span></dd>
+    <dt>Built with</dt>
+    <dd>Rust, Dioxus, SQLite compiled to WebAssembly, Origin Private File System</dd>
+    <dt>Source</dt>
+    <dd>Private for now</dd>
   </dl>
   <div class="article-body">
-    <h2>Architecture</h2>
-    <ul>
-      <li>Rust (edition 2024) with Dioxus 0.7 for the web UI; the first supported platform is Web/PWA.</li>
-      <li>SQLite 3 compiled to WebAssembly persists data through OPFS (<code>opfs-sahpool</code>) in a dedicated worker.</li>
-      <li>A Web Lock gives exactly one browsing context ownership of the local database at a time.</li>
-      <li>A custom application-shell Service Worker, and Playwright browser acceptance tests.</li>
-      <li>Decisions are recorded as ADRs: PWA first, Dioxus, SQLite on OPFS, single-owner database, worker protocol and idempotency, schema migrations, backup format.</li>
-    </ul>
-    <h2>Implemented on main (milestone M1)</h2>
+    <h2>Why I’m building it</h2>
     <p>
-      Decks, plain-text Basic notes, manual practice with Again/Hard/Good/Easy ratings stored as durable events, a
-      private backup file and replace-all restore, all offline.
+      Spaced repetition works because you keep coming back for months. That history is the valuable part, and in most
+      apps it lives on someone else’s server. I wanted the opposite: the data stays on your device, the app works on a
+      plane, and a backup is a file you own.
     </p>
-    <h2>In review, not released</h2>
-    <ul>
-      <li>
-        <a href="https://github.com/phpont/DopeFlashCards/pull/3" target="_blank" rel="noopener">Pull request #3 (M2)</a>:
-        FSRS-6 scheduling, Anki import, media, backup v2 and review UX. Open.
-      </li>
-      <li>
-        <a href="https://github.com/phpont/DopeFlashCards/pull/5" target="_blank" rel="noopener">Pull request #5</a>:
-        student flow, Anki compatibility and identity work, marked as partial. Open.
-      </li>
-    </ul>
-    <h2>What is not claimed</h2>
+
+    <h2>What works today</h2>
     <p>
-      A public alpha is not ready. Real Safari/iPhone validation and a canonical deployment origin are still missing, and
-      Playwright WebKit on Linux is not treated as proof of Safari storage behavior.
+      You can create decks and plain-text cards, study them offline, and rate each answer as Again, Hard, Good or Easy.
+      Every rating is stored as an event rather than overwritten, so the full study history is kept. You can export a
+      private backup file and restore from it.
     </p>
+    <p>
+      Next are a scheduler that decides when each card comes back, based on that review history, and importing existing
+      Anki decks. Both are in progress, so I don’t present them as features yet.
+    </p>
+
+    <h2>How it is built</h2>
+    <p>
+      <strong>Rust for the logic and the interface.</strong> The domain model and the web UI are both Rust, using
+      Dioxus. The rules for cards, reviews and backups live in one typed codebase instead of being split between a
+      backend and a JavaScript front end.
+    </p>
+    <p>
+      <strong>A real database in the browser.</strong> Data is stored in SQLite compiled to WebAssembly, persisted in
+      the browser’s Origin Private File System. It runs in a dedicated worker, so writes never block the interface. That
+      gives proper transactions and schema migrations instead of a pile of key-value entries.
+    </p>
+    <p>
+      <strong>One tab owns the data.</strong> If two tabs wrote to the same database at once, they could corrupt it.
+      A Web Lock makes sure only one browsing context owns the database at a time; other tabs know they have to wait.
+    </p>
+    <p>
+      <strong>Decisions written down.</strong> Each significant choice (why the web first, why Dioxus, why SQLite on
+      OPFS, the worker protocol, the backup format) has a short architecture decision record, so the reasoning survives
+      after the code changes.
+    </p>
+
+    <h2>What I’m careful about</h2>
+    <p>
+      Storage in browsers behaves differently across engines, and iPhone Safari is the hardest case. Automated tests
+      in a desktop WebKit build are not proof of how Safari on a real iPhone keeps data, so a public release waits until
+      that is verified on real hardware.
+    </p>
+    <p class="figure-note">The cards in the homepage scene show demonstration content, not the app’s interface.</p>
   </div>
 </Article>

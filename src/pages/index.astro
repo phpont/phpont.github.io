@@ -28,20 +28,17 @@ const ext = { target: '_blank', rel: 'noopener' };
   </div>
 
   <main id="main">
-    <!-- 01 Monument -->
     <section class="chapter hero" id="top" data-chapter="monument" aria-labelledby="hero-name">
-      <div class="hero-identity" data-hero-identity data-quiet="0.4">
+      <div class="hero-identity" data-hero-identity>
         <h1 id="hero-name" class="hero-name">
-          <span class="hero-first">Paulo</span>
+          <span class="hero-first" data-quiet>Paulo</span>
           <span class="hero-last"><span class="sr-only">{" "}Pontarolo</span><Wordmark /></span>
         </h1>
-        <p class="hero-role">{SITE.role}</p>
-        <p class="hero-sub">{SITE.subtitle}</p>
+        <p class="hero-role" data-quiet>{SITE.role}</p>
+        <p class="hero-sub" data-quiet>{SITE.subtitle}</p>
         <a class="text-link hero-cta" href="#work">Explore my work <span class="arrow" aria-hidden="true">↓</span></a>
       </div>
     </section>
-
-    <!-- 02 Formation -->
     <section class="chapter formation" id="about" data-chapter="formation" aria-labelledby="about-title">
       <div class="grid">
         <div class="formation-copy" data-reveal data-quiet>
@@ -59,16 +56,16 @@ const ext = { target: '_blank', rel: 'noopener' };
         </div>
       </div>
     </section>
-
-    <!-- 03 Systems -->
     <section class="chapter systems" id="experience" data-chapter="systems" aria-labelledby="experience-title">
       <div class="grid">
         <header class="systems-head" data-reveal data-quiet>
           <p class="eyebrow">02 · Experience</p>
           <h2 id="experience-title" class="display">Professional experience</h2>
           <p class="body-text">
-            Most of my professional work lives in private codebases, so it is described here at the level I can share.
+            End-to-end product development: business and healthcare software built from the ground up, and authorized
+            application security work.
           </p>
+          <p class="lab-origin">Client codebases are private, so these are described at the level I can share.</p>
         </header>
         <ol class="systems-list">
           {
@@ -89,8 +86,6 @@ const ext = { target: '_blank', rel: 'noopener' };
         </ol>
       </div>
     </section>
-
-    <!-- 04 Exhibition -->
     <section class="chapter exhibition" id="work" data-chapter="exhibition" aria-labelledby="work-title">
       <div class="grid">
         <header class="exhibition-head" data-reveal data-quiet>
@@ -115,94 +110,59 @@ const ext = { target: '_blank', rel: 'noopener' };
         }
       </div>
     </section>
-
-    <!-- 05 Constellation -->
     <section class="chapter constellation" id="open-source" data-chapter="constellation" aria-labelledby="oss-title">
       <div class="grid">
         <header class="constellation-head" data-reveal data-quiet>
           <p class="eyebrow">04 · Open source</p>
           <h2 id="oss-title" class="display">Open-source contributions</h2>
-          <p class="body-text">
-            Selected contributions to language tooling, compiler infrastructure and observability. Each entry links to
-            the original problem, the implementation and its review, with its actual status as of {VERIFIED_AT}.
-          </p>
+          <p class="body-text">Rust tooling, the Rust compiler and Vector. Status as of {VERIFIED_AT}.</p>
         </header>
         <ol class="contrib-list" data-contrib-list>
           {
             CONTRIBUTIONS.map((c, i) => (
               <li class="contrib" data-contrib={i} data-quiet>
-                <article aria-labelledby={`c-${c.slug}`}>
-                  <p class="contrib-project">{c.project} <span class="contrib-area">{c.area}</span></p>
-                  <h3 id={`c-${c.slug}`} class="contrib-title">
-                    <a href={`/open-source/${c.slug}/`}>{c.title}</a>
-                  </h3>
-                  <p class="status" data-status={c.status}>{c.status === 'merged' ? `Merged · ${c.pr.mergedAt}` : 'Open pull request · not merged'}</p>
-                  <p class="body-text">{c.summary}</p>
-                  <div class="link-row">
-                    <a class="text-link" href={`/open-source/${c.slug}/`}>Read the write-up <span class="arrow" aria-hidden="true">→</span></a>
-                    <a class="text-link" href={c.pr.url} {...ext}>Pull request #{c.pr.number} <span class="arrow" aria-hidden="true">↗</span></a>
-                  </div>
-                  <button class="contrib-focus" type="button" data-focus-node={i} aria-pressed="false" hidden>
-                    Highlight in constellation
-                  </button>
-                </article>
+                <p class="contrib-meta">
+                  <span class="contrib-project">{c.project}</span>
+                  <span class="status" data-status={c.status}>{c.status === 'merged' ? `Merged ${c.pr.mergedAt}` : 'Open, in review'}</span>
+                </p>
+                <h3 class="contrib-title"><a href={`/open-source/${c.slug}/`}>{c.headline}</a></h3>
+                <p class="body-text" set:html={c.brief.replace(/`([^`]+)`/g, '<code>$1</code>')} />
+                <p class="contrib-links">
+                  <a href={`/open-source/${c.slug}/`}>Write-up</a>
+                  <a href={c.pr.url} {...ext}>Pull request #{c.pr.number} <span aria-hidden="true">↗</span></a>
+                </p>
               </li>
             ))
           }
         </ol>
-        <p class="constellation-note" data-quiet>
-          In the constellation, each bright node is one pull request above, grouped by repository and linked only by
-          shared authorship. Background stars are decorative.
-        </p>
       </div>
     </section>
-
-    <!-- 06 Complexity -->
     <section class="chapter complexity" id="lab" data-chapter="complexity" aria-labelledby="lab-title">
       <div class="grid">
-        <header class="complexity-head" data-reveal data-quiet="1">
+        <header class="complexity-head" data-reveal data-quiet>
           <p class="eyebrow">05 · Lab</p>
           <h2 id="lab-title" class="display">Engineering lab</h2>
-          <p class="body-text">
-            Interactive experiments in computer graphics, numerical simulation and systems programming. Explore the
-            implementations and the mathematics behind them.
-          </p>
+          <p class="body-text">Mathematical simulations and graphics experiments, with source code and interactive demonstrations.</p>
         </header>
-        <div class="lab-controls" data-lab-controls data-quiet="1" hidden>
-          <fieldset>
-            <legend>Lorenz system · RK4</legend>
-            <label>σ <output data-out="sigma">10.0</output><input type="range" name="sigma" min="1" max="20" step="0.1" value="10" /></label>
-            <label>ρ <output data-out="rho">28.0</output><input type="range" name="rho" min="1" max="60" step="0.1" value="28" /></label>
-            <label>β <output data-out="beta">2.67</output><input type="range" name="beta" min="0.5" max="6" step="0.01" value="2.6667" /></label>
-            <button type="button" class="lab-button" data-lab-reset>Reset</button>
-          </fieldset>
-          <fieldset>
-            <legend>Mandelbulb</legend>
-            <label>Power <output data-out="power">8.0</output><input type="range" name="power" min="2" max="12" step="0.1" value="8" /></label>
-          </fieldset>
-        </div>
-        <ul class="lab-list">
-          {
-            LAB.map((l) => (
-              <li class="lab-item" data-reveal data-quiet="1">
-                <h3 class="lab-name"><a href={`/lab/${l.slug}/`}>{l.name}</a></h3>
-                <p class="body-text">{l.summary}</p>
-                <p class="lab-origin">{l.origin}</p>
-                <div class="link-row">
-                  <a class="text-link" href={`/lab/${l.slug}/`}>Open the experiment <span class="arrow" aria-hidden="true">→</span></a>
-                  <a class="text-link" href={l.source.href} {...ext}>{l.source.label} <span class="arrow" aria-hidden="true">↗</span></a>
-                </div>
-              </li>
-            ))
-          }
-        </ul>
+        {
+          LAB.filter((l) => l.featured).map((l, i) => (
+            <article class={`experiment experiment-${i % 2 ? 'right' : 'left'}`} style={`grid-row: ${i + 2}`} data-shot={`lab-${l.slug}`} aria-labelledby={`lab-${l.slug}`} data-reveal data-quiet>
+              <p class="exhibit-kind">{l.project}</p>
+              <h3 id={`lab-${l.slug}`} class="experiment-name">{l.name}</h3>
+              <p class="body-text">{l.summary}</p>
+              <p class="lab-origin">{l.origin}</p>
+              <div class="link-row">
+                <a class="text-link" href={`/lab/${l.slug}/`}>View demonstration <span class="arrow" aria-hidden="true">→</span></a>
+                <a class="text-link" href={l.source.href} {...ext}>Source repository <span class="arrow" aria-hidden="true">↗</span></a>
+              </div>
+            </article>
+          ))
+        }
       </div>
     </section>
-
-    <!-- 07 Horizon -->
     <section class="chapter horizon" id="contact" data-chapter="horizon" aria-labelledby="contact-title">
       <div class="grid">
-        <div class="horizon-copy" data-reveal data-quiet="0.9">
+        <div class="horizon-copy" data-reveal data-quiet>
           <p class="eyebrow">06 · Contact</p>
           <h2 id="contact-title" class="display">Get in touch</h2>
           <p class="lede">
@@ -213,7 +173,6 @@ const ext = { target: '_blank', rel: 'noopener' };
             <li><a class="contact-link" href={`mailto:${CONTACT.email}`}><span>Email</span><span class="contact-value">{CONTACT.email}</span></a></li>
             <li><a class="contact-link" href={CONTACT.github} {...ext}><span>GitHub</span><span class="contact-value">github.com/phpont</span></a></li>
             <li><a class="contact-link" href={CONTACT.linkedin} {...ext}><span>LinkedIn</span><span class="contact-value">in/paulo-pontarolo</span></a></li>
-            <li><a class="contact-link" href={CONTACT.hackerone} {...ext}><span>HackerOne</span><span class="contact-value">gudangsolto</span></a></li>
           </ul>
         </div>
       </div>
