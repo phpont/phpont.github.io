@@ -1,0 +1,41 @@
+---
+import LabPage from '../../components/LabPage.astro';
+---
+
+<LabPage
+  mode="lorenz-attractor"
+  title="Lorenz attractor with RK4"
+  description="An interactive Lorenz system integrated with fixed-step fourth-order Runge–Kutta, with bounded σ, ρ, β and time step, ported from the Rust core of DopeChaos."
+  heading="Lorenz attractor"
+  lede="The trajectory drawn here is computed live, step by step, with classical fourth-order Runge–Kutta."
+  fallback="WebGL 2 is unavailable here, so the live trajectory cannot be drawn. The equations and method are described below."
+  controls={[
+    { name: 'sigma', label: 'σ', min: 1, max: 20, step: 0.1, value: 10 },
+    { name: 'rho', label: 'ρ', min: 1, max: 60, step: 0.1, value: 28 },
+    { name: 'beta', label: 'β', min: 0.5, max: 6, step: 0.01, value: 2.67 },
+    { name: 'dt', label: 'Time step', min: 0.001, max: 0.01, step: 0.0005, value: 0.004 },
+    { name: 'azimuth', label: 'View angle (°)', min: -180, max: 180, step: 1, value: 0 },
+  ]}
+>
+  <h2>The system</h2>
+  <p><code>dx/dt = σ (y − x)</code>, <code>dy/dt = x (ρ − z) − y</code>, <code>dz/dt = x y − β z</code>. With σ = 10, ρ = 28 and β = 8/3 the trajectory settles onto the familiar two-lobed strange attractor.</p>
+  <h2>Integration</h2>
+  <p>
+    Each frame advances the state with fixed-step RK4 and appends it to a 6,000-point trail. The step is bounded between
+    0.001 and 0.01 and the parameters are clamped, so the simulation stays bounded and cheap. Changing a parameter
+    restarts from (1, 1, 1). The integrator rejects non-finite input and output, mirroring the Rust original.
+  </p>
+  <h2>Validation</h2>
+  <p>
+    The TypeScript port is tested against the same independent reference as the Rust crate (SciPy <code>solve_ivp</code>,
+    DOP853 at tight tolerances, t = 0.1 from (1, 1, 1)), checks that the origin and the two nonzero equilibria are fixed
+    points, and checks fourth-order convergence when the step is halved.
+  </p>
+  <h2>Origin</h2>
+  <p>
+    Ported from <code>chaos-core</code> in <a href="https://github.com/phpont/DopeChaos" target="_blank" rel="noopener">DopeChaos</a>,
+    where the Lorenz viewport was merged in pull request #5. It was ported to TypeScript rather than compiled to WebAssembly
+    because the integration is small and runs comfortably in JavaScript, so a WASM toolchain would add weight without a
+    measured benefit.
+  </p>
+</LabPage>

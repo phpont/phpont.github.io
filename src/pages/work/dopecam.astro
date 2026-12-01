@@ -1,0 +1,57 @@
+---
+import Article from '../../layouts/Article.astro';
+import { SITE } from '../../content/evidence';
+---
+
+<Article
+  title={`DopeCam: Android to Windows webcam over the LAN | ${SITE.name}`}
+  description="Case study of DopeCam: hardware H.264 on Android, RTP over the local network, native Media Foundation decoding and a Windows virtual camera, with no cloud relay."
+  eyebrow="Selected work · DopeCam"
+  heading="DopeCam"
+  lede="A lightweight, local-first bridge that turns an Android phone into a Windows webcam over the local network, with no account, telemetry or cloud relay."
+>
+  <dl class="meta-list" slot="meta">
+    <dt>Status</dt>
+    <dd><span class="status" data-status="released">Released · v0.2.0 (2026-09-24)</span></dd>
+    <dt>Platforms</dt>
+    <dd>Android (Java 17) · Windows 10/11 (C++20)</dd>
+    <dt>Links</dt>
+    <dd><a href="https://github.com/phpont/dopecam" target="_blank" rel="noopener">Source code</a> · <a href="https://github.com/phpont/dopecam/releases" target="_blank" rel="noopener">Releases</a></dd>
+  </dl>
+  <div class="article-body">
+    <h2>Why it exists</h2>
+    <p>
+      The goal was simple: use a phone as a webcam without USB, accounts, subscriptions, browser runtimes, or sending
+      video through someone else’s servers. If the phone and the computer are on the same network, the shortest useful
+      path is the local network, and the architecture follows that assumption.
+    </p>
+    <h2>Pipeline</h2>
+    <pre class="pipeline" aria-label="DopeCam pipeline">Android: Camera2 → Surface → MediaCodec (H.264) → RTP sender
+   │  UDP discovery · TCP session control · RTP/H.264 video
+   ▼
+Windows: Media Foundation decode → D3D11 transforms + preview → virtual camera
+   ▼
+Meet · Discord · Chrome · other camera consumers</pre>
+    <p class="figure-note">Pipeline as documented in the project README. The 3D scene on the homepage is a conceptual illustration, not a screenshot.</p>
+    <h2>Design decisions</h2>
+    <ul>
+      <li><strong>Prefer latency over frame retention.</strong> A live camera should show the freshest useful frame; letting a queue grow produces a complete stream and a poor webcam.</li>
+      <li><strong>Encode on the phone.</strong> The platform H.264 encoder is used through a surface-based path, avoiding application-level frame copies.</li>
+      <li><strong>Keep transforms on the PC.</strong> Rotation and mirroring run on Windows with D3D11, so the phone only captures and encodes.</li>
+      <li><strong>Avoid runtime weight.</strong> Both clients use native platform UI; there is no Electron, WebView or Qt.</li>
+      <li><strong>Privacy as architecture.</strong> There is no cloud video path to switch off; it does not exist in the design.</li>
+    </ul>
+    <h2>What it does today</h2>
+    <ul>
+      <li>Automatic discovery on the local network, with manual IP connection as a fallback.</li>
+      <li>Front and rear camera selection, three quality presets, logarithmic zoom, 90° rotation and mirroring.</li>
+      <li>A Windows camera device that existing applications can use. The project README reports 30 fps output in real browser and desktop camera consumers.</li>
+      <li>Tag-based Android and Windows release builds through GitHub Actions.</li>
+    </ul>
+    <h2>Third-party code</h2>
+    <p>
+      The DirectShow camera backend is <a href="https://github.com/tshino/softcam" target="_blank" rel="noopener">tshino/softcam</a>
+      (MIT), pinned and fetched at build time rather than vendored.
+    </p>
+  </div>
+</Article>

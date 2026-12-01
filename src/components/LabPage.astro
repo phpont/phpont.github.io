@@ -1,0 +1,47 @@
+---
+import Article from '../layouts/Article.astro';
+import { SITE } from '../content/evidence';
+
+interface Control {
+  name: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+}
+interface Props {
+  mode: 'black-hole' | 'lorenz-attractor' | 'mandelbulb';
+  title: string;
+  description: string;
+  heading: string;
+  lede: string;
+  controls: Control[];
+  fallback: string;
+}
+const { mode, title, description, heading, lede, controls, fallback } = Astro.props;
+---
+
+<Article title={`${title} | ${SITE.name}`} description={description} eyebrow="Engineering lab" heading={heading} lede={lede}>
+  <div class="lab-viewer" data-lab={mode}>
+    <p class="lab-viewer-fallback">{fallback}</p>
+  </div>
+  <form class="lab-panel" data-lab-panel aria-label={`${heading} parameters`} onsubmit="return false">
+    {
+      controls.map((c) => (
+        <label>
+          {c.label} <output data-out={c.name}>{c.value}</output>
+          <input type="range" name={c.name} min={c.min} max={c.max} step={c.step} value={c.value} />
+        </label>
+      ))
+    }
+    <button type="button" data-reset>Reset</button>
+    <p class="lab-stats" data-lab-stats aria-live="off"></p>
+  </form>
+  <div class="article-body"><slot /></div>
+  <script>
+    import { mountLabViewer } from '../experience/lab/viewer';
+    const root = document.querySelector<HTMLElement>('[data-lab]');
+    if (root) mountLabViewer(root);
+  </script>
+</Article>

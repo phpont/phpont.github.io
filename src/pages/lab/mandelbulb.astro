@@ -1,0 +1,38 @@
+---
+import LabPage from '../../components/LabPage.astro';
+---
+
+<LabPage
+  mode="mandelbulb"
+  title="Mandelbulb, sphere-traced in WebGL"
+  description="An interactive Mandelbulb rendered with sphere tracing and the standard distance estimator, ported from a Rust/wgpu WGSL viewer, with bounded parameters and adaptive resolution."
+  heading="Mandelbulb"
+  lede="A three-dimensional fractal rendered by sphere tracing a distance estimator, with resolution that adapts to keep the frame time steady."
+  fallback="WebGL 2 is unavailable here, so the fractal cannot be rendered. The method is described below."
+  controls={[
+    { name: 'power', label: 'Power', min: 2, max: 12, step: 0.1, value: 8 },
+    { name: 'iterations', label: 'Iterations', min: 3, max: 12, step: 1, value: 8 },
+    { name: 'steps', label: 'Max march steps', min: 32, max: 160, step: 1, value: 128 },
+  ]}
+>
+  <h2>Distance estimator</h2>
+  <p>
+    The point is iterated as <code>z ← zⁿ + c</code> in spherical coordinates, while a running derivative
+    <code>dr ← n rⁿ⁻¹ dr + 1</code> is accumulated. The distance to the surface is estimated as
+    <code>0.5 · log(r) · r / dr</code>, and the ray advances by that distance until it is close enough to count as a hit.
+  </p>
+  <h2>What was ported</h2>
+  <p>
+    The ray setup, distance estimator and normal estimation come from <code>shaders/raymarch.wgsl</code> in the
+    <a href="https://github.com/phpont/3d_fractal_rust" target="_blank" rel="noopener">Rust + wgpu Mandelbulb viewer</a>,
+    rewritten in GLSL ES 3.0 so it runs in WebGL 2 on GitHub Pages without WebGPU. While porting, the derivative was
+    corrected to the standard <code>n rⁿ⁻¹</code> form (the original multiplied by rⁿ, which only makes steps more
+    conservative). Shading was rewritten for this site, and the soft-shadow pass was replaced by step-count occlusion to
+    keep it affordable.
+  </p>
+  <h2>Limits</h2>
+  <p>
+    Power is limited to 2–12, iterations to 12 and march steps to 160, enforced in the shader as well as in the controls.
+    The internal resolution scales between 40% and 100% based on measured frame time.
+  </p>
+</LabPage>
