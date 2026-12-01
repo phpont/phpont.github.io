@@ -1,0 +1,48 @@
+---
+import Article from '../../layouts/Article.astro';
+import { CONTRIBUTIONS, SITE, VERIFIED_AT, type Contribution } from '../../content/evidence';
+
+export function getStaticPaths() {
+  return CONTRIBUTIONS.map((c) => ({ params: { slug: c.slug }, props: { c } }));
+}
+interface Props {
+  c: Contribution;
+}
+const { c } = Astro.props;
+const md = (s: string) => s.replace(/`([^`]+)`/g, '<code>$1</code>');
+const statusText = c.status === 'merged' ? `Merged on ${c.pr.mergedAt}` : 'Open pull request, not merged yet';
+const title = `${c.headline} · ${c.project} | ${SITE.name}`;
+---
+
+<Article
+  title={title}
+  description={`${c.summary.replace(/`/g, '')} Status as of ${VERIFIED_AT}: ${statusText.toLowerCase()}.`}
+  eyebrow={`Open source · ${c.project}`}
+  heading={c.headline}
+>
+  <p class="lede" slot="meta" set:html={md(c.summary)} />
+  <dl class="meta-list" slot="meta">
+    <dt>Status</dt>
+    <dd><span class="status" data-status={c.status}>{statusText}</span> <span class="figure-note">(checked {VERIFIED_AT})</span></dd>
+    <dt>Project</dt>
+    <dd>{c.repo}</dd>
+    <dt>Pull request</dt>
+    <dd><a href={c.pr.url} target="_blank" rel="noopener">#{c.pr.number}</a> · <code>{c.title}</code> · opened {c.pr.openedAt}</dd>
+    {c.issue && (<><dt>Issue</dt><dd><a href={c.issue.url} target="_blank" rel="noopener">{c.issue.label}</a></dd></>)}
+  </dl>
+  <div class="article-body">
+    <h2>The project</h2>
+    {c.context.map((p) => <p set:html={md(p)} />)}
+    <h2>What was wrong</h2>
+    {c.problem.map((p) => <p set:html={md(p)} />)}
+    <h2>What I changed</h2>
+    {c.change.map((p) => <p set:html={md(p)} />)}
+    <h2>How I checked it</h2>
+    <ul>{c.validation.map((v) => <li set:html={md(v)} />)}</ul>
+    <p class="figure-note">
+      Files touched: {c.files.map((f, i) => (<><code>{f}</code>{i < c.files.length - 1 ? ', ' : ''}</>))}.
+      The review discussion and the current status live on GitHub.
+    </p>
+    <p><a class="text-link" href={c.pr.url} target="_blank" rel="noopener">Open the pull request <span class="arrow" aria-hidden="true">↗</span></a></p>
+  </div>
+</Article>

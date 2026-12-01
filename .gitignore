@@ -1,5 +1,8 @@
 node_modules/
 dist/
+.astro/
+# Local review evidence, captures and tooling environments (not part of the site)
+.local/
 .DS_Store
 .env
 .env.local

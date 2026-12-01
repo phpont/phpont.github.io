@@ -1,0 +1,17 @@
+---
+import Article from '../layouts/Article.astro';
+import { SITE } from '../content/evidence';
+---
+
+<Article
+  title={`Page not found | ${SITE.name}`}
+  description="This page does not exist."
+  eyebrow="404"
+  heading="This page is beyond the horizon."
+  lede="The address may have changed or never existed."
+  noindex
+>
+  <div class="article-body">
+    <p><a class="text-link" href="/">Return to the portfolio <span class="arrow" aria-hidden="true">→</span></a></p>
+  </div>
+</Article>

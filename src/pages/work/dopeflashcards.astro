@@ -1,0 +1,69 @@
+---
+import Article from '../../layouts/Article.astro';
+import { SITE } from '../../content/evidence';
+---
+
+<Article
+  title={`DopeFlashCards: offline-first flashcards in Rust | ${SITE.name}`}
+  description="Case study of DopeFlashCards, a flashcard app that keeps decks and study history on the user's device: Rust and Dioxus in the browser, SQLite compiled to WebAssembly on OPFS, one tab owning the database."
+  eyebrow="Selected work · DopeFlashCards"
+  heading="DopeFlashCards"
+  lede="A flashcard app for people who want their decks and study history on their own device. It works fully offline, runs in the browser and stores everything in a real database on the machine."
+>
+  <dl class="meta-list" slot="meta">
+    <dt>Status</dt>
+    <dd><span class="status" data-status="dev">In development · not publicly released</span></dd>
+    <dt>Built with</dt>
+    <dd>Rust, Dioxus, SQLite compiled to WebAssembly, Origin Private File System</dd>
+    <dt>Source</dt>
+    <dd>Private for now</dd>
+  </dl>
+  <div class="article-body">
+    <h2>Why I’m building it</h2>
+    <p>
+      Spaced repetition works because you keep coming back for months. That history is the valuable part, and in most
+      apps it lives on someone else’s server. I wanted the opposite: the data stays on your device, the app works on a
+      plane, and a backup is a file you own.
+    </p>
+
+    <h2>What works today</h2>
+    <p>
+      You can create decks and plain-text cards, study them offline, and rate each answer as Again, Hard, Good or Easy.
+      Every rating is stored as an event rather than overwritten, so the full study history is kept. You can export a
+      private backup file and restore from it.
+    </p>
+    <p>
+      Next are a scheduler that decides when each card comes back, based on that review history, and importing existing
+      Anki decks. Both are in progress, so I don’t present them as features yet.
+    </p>
+
+    <h2>How it is built</h2>
+    <p>
+      <strong>Rust for the logic and the interface.</strong> The domain model and the web UI are both Rust, using
+      Dioxus. The rules for cards, reviews and backups live in one typed codebase instead of being split between a
+      backend and a JavaScript front end.
+    </p>
+    <p>
+      <strong>A real database in the browser.</strong> Data is stored in SQLite compiled to WebAssembly, persisted in
+      the browser’s Origin Private File System. It runs in a dedicated worker, so writes never block the interface. That
+      gives proper transactions and schema migrations instead of a pile of key-value entries.
+    </p>
+    <p>
+      <strong>One tab owns the data.</strong> If two tabs wrote to the same database at once, they could corrupt it.
+      A Web Lock makes sure only one browsing context owns the database at a time; other tabs know they have to wait.
+    </p>
+    <p>
+      <strong>Decisions written down.</strong> Each significant choice (why the web first, why Dioxus, why SQLite on
+      OPFS, the worker protocol, the backup format) has a short architecture decision record, so the reasoning survives
+      after the code changes.
+    </p>
+
+    <h2>What I’m careful about</h2>
+    <p>
+      Storage in browsers behaves differently across engines, and iPhone Safari is the hardest case. Automated tests
+      in a desktop WebKit build are not proof of how Safari on a real iPhone keeps data, so a public release waits until
+      that is verified on real hardware.
+    </p>
+    <p class="figure-note">The cards in the homepage scene show demonstration content, not the app’s interface.</p>
+  </div>
+</Article>
