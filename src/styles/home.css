@@ -1,7 +1,12 @@
 /* Universe layer */
 .universe {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  /* The large viewport: showing or hiding mobile browser chrome must not resize the canvas. */
+  height: 100vh;
+  height: 100lvh;
   z-index: 0;
   pointer-events: none;
   background: var(--void);

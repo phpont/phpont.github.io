@@ -20,7 +20,12 @@ function fakeGL() {
       const r = results.get(q as unknown as number)!;
       return p === 2 ? r.ready : r.ns;
     },
-    getParameter: () => state.disjoint,
+    // Reading GPU_DISJOINT_EXT clears it, as in the extension spec.
+    getParameter: () => {
+      const d = state.disjoint;
+      state.disjoint = false;
+      return d;
+    },
     complete(ns: number[]) {
       let i = 0;
       for (const r of results.values()) if (!r.ready && i < ns.length) Object.assign(r, { ns: ns[i++], ready: true });
@@ -74,5 +79,41 @@ describe('GpuTimer', () => {
     t.poll();
     expect(t.stats().samples).toBe(0);
     expect(t.stats().discardedDisjoint).toBe(1);
+  });
+
+  it('a disjoint event also invalidates queries that were not yet available', () => {
+    const { gl, state } = fakeGL();
+    const t = new GpuTimer(gl, EXT);
+    t.begin('cinematic');
+    t.end();
+    state.disjoint = true;
+    t.poll();
+    gl.complete([9000e6]);
+    t.poll();
+    expect(t.stats().samples).toBe(0);
+    expect(t.stats().discardedDisjoint).toBe(1);
+    t.begin('cinematic');
+    t.end();
+    gl.complete([5e6]);
+    t.poll();
+    expect(t.stats().p50).toBe(5);
+  });
+
+  it('keeps stages apart and reports refused begins', () => {
+    const { gl } = fakeGL();
+    const t = new GpuTimer(gl, EXT, 100, 2);
+    t.begin('balanced', 'optic');
+    t.end();
+    t.begin('balanced', 'bloom');
+    t.begin('balanced', 'bloom');
+    t.end();
+    t.begin('balanced', 'quiet');
+    gl.complete([3e6, 1e6]);
+    t.poll();
+    const s = t.stats();
+    expect(s.stages.optic.p50).toBe(3);
+    expect(s.stages.bloom.p50).toBe(1);
+    expect(s.samples).toBe(0);
+    expect(s.skipped).toBe(2);
   });
 });

@@ -1,4 +1,7 @@
+import { SHADER_TRACE as T } from '../math/geodesic';
 import { CAMERA_RAY, NOISE, STARS } from './common';
+
+const f = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 
 const OPTICS_HEAD = /* glsl */ `
 precision highp float;
@@ -124,14 +127,14 @@ vec4 traceRay(vec3 ro, vec3 rd, out float outTrans) {
   bool escaped = false;
   int crossings = 0;
   float orderWeight = smoothstep(0.03, 0.065, abs(sqrt(h2) - 2.598));
-  float far = max(length(ro) * 1.6, 60.0);
+  float far = max(length(ro) * ${f(T.farScale)}, ${f(T.farMin)});
 
-  for (int i = 0; i < 400; i++) {
+  for (int i = 0; i < ${T.loopCap}; i++) {
     if (i >= uSteps) break;
     float r = length(pos);
     if (r < 1.0) { captured = true; break; }
     if (r > far && dot(pos, vel) > 0.0) { escaped = true; break; }
-    float dt = clamp(uStepK * (r - 0.85), 0.012, 2.5);
+    float dt = clamp(uStepK * (r - ${f(T.stepOffset)}), ${f(T.minStep)}, ${f(T.maxStep)});
     vec3 k1v = accel(pos, h2);
     vec3 k1x = vel;
     vec3 k2v = accel(pos + 0.5 * dt * k1x, h2);
