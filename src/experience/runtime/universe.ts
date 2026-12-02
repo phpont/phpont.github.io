@@ -12,6 +12,7 @@ import {
   Line,
   LinearFilter,
   Mesh,
+  type MeshPhysicalMaterial,
   NoBlending,
   PerspectiveCamera,
   PlaneGeometry,
@@ -25,13 +26,9 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { AnamorphicPass, createShadowPass } from './passes';
-import { GpuTimer } from './gpu-timer';
+import { FinishPass, MAX_QUIET, createShadowPass } from './passes';
+import { DIAG, Diagnostics } from './diag';
 import { seedX } from '../math/seeds';
 import { BLACKHOLE_FRAG } from '../shaders/blackhole';
 import { FULLSCREEN_VERT } from '../shaders/common';
@@ -75,6 +72,8 @@ export interface UniverseHandle {
   info(): Record<string, unknown>;
   setTier(t: TierName): void;
   resetGpuStats(): number;
+  /** Instrumentation; null outside dev and bench builds. */
+  diagnostics: Diagnostics | null;
   freeze(time: number | null): void;
   renderOnce(): void;
   dispose(): void;
@@ -379,54 +378,22 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   };
   stepTrail(1);
 
-  const composerRT = new WebGLRenderTarget(2, 2, { type: rtType, samples: 4 });
-  const composer = new EffectComposer(renderer, composerRT);
-  composer.addPass(new RenderPass(scene, camera));
+  // Only the scene needs multisampling and depth; post-processing runs on single-sample colour.
+  const sceneRT = new WebGLRenderTarget(2, 2, { type: rtType, samples: 4 });
+  sceneRT.resolveDepthBuffer = false;
+  const postRT = new WebGLRenderTarget(2, 2, { type: rtType, depthBuffer: false });
   const bloom = new UnrealBloomPass(new Vector2(256, 256), BLOOM, 0.6, 0.8);
-  composer.addPass(bloom);
   const shadowPass = createShadowPass(opticRT.texture);
   shadowPass.uniforms.uStrength.value = 0.82;
-  composer.addPass(shadowPass);
-  const anamorphic = new AnamorphicPass();
-  composer.addPass(anamorphic);
-
-  // Quiet zones: compress scene luminance behind visible text blocks.
-  const MAX_QUIET = 12;
-  const quietPass = new ShaderPass({
-    uniforms: {
-      tDiffuse: { value: null },
-      uRects: { value: Array.from({ length: MAX_QUIET }, () => new Vector4()) },
-      uStrength: { value: new Float32Array(MAX_QUIET) },
-      uCount: { value: 0 },
-      uAspect: { value: 1 },
-      uFeather: { value: 0.2 },
-    },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform vec4 uRects[${MAX_QUIET}]; uniform float uStrength[${MAX_QUIET}];
-      uniform int uCount; uniform float uAspect; uniform float uFeather; varying vec2 vUv;
-      void main(){
-        vec4 c = texture2D(tDiffuse, vUv);
-        float k = 0.0;
-        for (int i = 0; i < ${MAX_QUIET}; i++) {
-          if (i >= uCount) break;
-          vec4 r = uRects[i];
-          vec2 q = clamp(vUv, r.xy, r.zw);
-          float d = length((vUv - q) * vec2(uAspect, 1.0));
-          float f = 1.0 - smoothstep(0.0, uFeather, d);
-          k = max(k, uStrength[i] * f * f * (3.0 - 2.0 * f));
-        }
-        float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
-        // Knee → ~0.06 linear at full strength, → ∞ outside the zone.
-        float knee = (0.06 + (1.0 - k) * 0.6) / max(k, 1e-4);
-        c.rgb *= knee / (knee + lum) * (1.0 - 0.2 * k);
-        float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-        c.rgb += n / 512.0;
-        gl_FragColor = c;
-      }`,
-  });
-  composer.addPass(quietPass);
-  composer.addPass(new OutputPass());
-  const quietEls = Array.from(document.querySelectorAll<HTMLElement>('[data-quiet]'));
+  const finish = new FinishPass();
+  // Quiet-zone rects in document coordinates; per frame they only move with the scroll.
+  const quiet = Array.from(document.querySelectorAll<HTMLElement>('[data-quiet]'), (el) => ({
+    el,
+    rect: new Vector4(),
+    strength: Number(el.dataset.quiet || 1),
+  }));
+  const quietMoving = new Set<Element>();
+  let quietDirty = true;
 
   const wmMode = opts.wordmark ?? 'a';
   const lightScreen = new Vector2();
@@ -463,10 +430,14 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   let camInit = false;
   let lastState: ScrollState = { from: 0, to: 0, mix: 0, raw: 0, intra: 0 };
 
+  const diag = DIAG ? new Diagnostics(gl) : null;
+  const tierName = () => tier.name;
+
   const quality = new QualityController(startTier, capTier, (t) => applyTier(t));
 
   function applyTier(name: TierName): void {
     tier = TIERS[name];
+    diag?.tier(name, diag.tierLocked ? 'set' : 'auto');
     bhMat.uniforms.uSteps.value = tier.steps;
     bhMat.uniforms.uStepK.value = tier.stepK;
     bhMat.uniforms.uDetail.value = tier.detail;
@@ -481,26 +452,36 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     return Math.min(window.devicePixelRatio || 1, opts.capture ? 2 : 1.5) * tier.mainScale;
   }
 
+  let sizedFor = '';
+  /** Drawing buffers follow the stage (large viewport), so browser chrome does not reallocate them. */
   function resize(): void {
-    const w = Math.max(1, window.innerWidth);
-    const h = Math.max(1, window.innerHeight);
+    diag?.count('resize');
+    track.measure();
+    measureIdentity();
+    quietDirty = true;
+    needsRender = true;
+    const w = Math.max(1, opts.stage.clientWidth);
+    const h = Math.max(1, opts.stage.clientHeight);
+    const pr = pixelRatio();
+    const key = `${w}x${h}@${pr}|${tier.opticScale}`;
+    if (key === sizedFor) return;
+    sizedFor = key;
+    diag?.count('realloc');
     viewport.set(w, h);
     poses = posesFor(w / h);
-    const pr = pixelRatio();
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
-    composer.setPixelRatio(pr);
-    composer.setSize(w, h);
+    sceneRT.setSize(w * pr, h * pr);
+    postRT.setSize(w * pr, h * pr);
+    bloom.setSize(w * pr, h * pr);
+    finish.setSize(w * pr, h * pr);
     const os = tier.opticScale * pr;
     opticRT.setSize(Math.max(2, Math.round(w * os)), Math.max(2, Math.round(h * os)));
     shadowPass.uniforms.uTexel.value.set(1 / opticRT.width, 1 / opticRT.height);
     pMat.uniforms.uPixelRatio.value = pr;
     pMat.uniforms.uViewportH.value = h;
-    quietPass.uniforms.uAspect.value = w / h;
+    finish.aspect = w / h;
     bhMat.uniforms.uAspect.value.set(w / h, 1);
-    track.measure();
-    measureIdentity();
-    needsRender = true;
   }
 
   function measureIdentity(): void {
@@ -625,7 +606,7 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     pMat.uniforms.uMix.value = from === to ? 0 : mixUsed;
     pMat.uniforms.uOpacity.value = 1 - 0.85 * mandelVis;
     pMat.uniforms.uDim.value = 1 - 0.6 * w[0];
-    anamorphic.strength = 0.12 + 0.23 * w[0];
+    finish.strength = 0.12 + 0.23 * w[0];
     pMat.uniforms.uGain.value = 1 + 0.5 * w[5] + 0.5 * w[1] - 0.15 * w[2] - 0.55 * w[3] - 0.7 * w[4];
 
     const vhPx = viewport.y * pixelRatio();
@@ -634,7 +615,8 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     constellation.group.setWeight(w[4]);
     constellation.tick(t, vhPx);
     constellation.nodeMat.uniforms.uSelected.value = selected;
-    updateQuiet();
+    if (diag) diag.time('quietMs', updateQuiet);
+    else updateQuiet();
     trailMat.uniforms.uOpacity.value = lorenzVis;
     trail.visible = lorenzVis > 0.002;
     if (trail.visible && !reduced && frozenTime === null) stepTrail(Math.max(1, Math.round(dt * 600)));
@@ -647,39 +629,85 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     opts.onLight(lightScreen.x, lightScreen.y + window.scrollY, lastWeights[0] * (0.72 + 0.28 * firstLight));
   }
 
+  function measureQuiet(q: (typeof quiet)[number], sy: number): void {
+    const r = q.el.getBoundingClientRect();
+    q.rect.set(r.left, r.top + sy, r.width === 0 ? r.left : r.right, r.bottom + sy);
+  }
+
   function updateQuiet(): void {
+    const sy = window.scrollY;
+    if (quietDirty) {
+      for (const q of quiet) measureQuiet(q, sy);
+      quietDirty = false;
+    } else if (quietMoving.size) {
+      for (const q of quiet) if (quietMoving.has(q.el)) measureQuiet(q, sy);
+    }
     let n = 0;
     const vw = viewport.x;
     const vh = viewport.y;
-    const rects = quietPass.uniforms.uRects.value as Vector4[];
-    const str = quietPass.uniforms.uStrength.value as Float32Array;
-    for (const el of quietEls) {
+    const rects = finish.quietRects;
+    const str = finish.quietStrength;
+    for (const q of quiet) {
       if (n >= MAX_QUIET) break;
-      const r = el.getBoundingClientRect();
-      if (r.bottom < -40 || r.top > vh + 40 || r.width === 0) continue;
-      rects[n].set(r.left / vw, 1 - r.bottom / vh, r.right / vw, 1 - r.top / vh);
-      str[n] = Number(el.dataset.quiet || 1);
+      const top = q.rect.y - sy;
+      const bottom = q.rect.w - sy;
+      if (bottom < -40 || top > vh + 40 || q.rect.z === q.rect.x) continue;
+      rects[n].set(q.rect.x / vw, 1 - bottom / vh, q.rect.z / vw, 1 - top / vh);
+      str[n] = q.strength;
       n++;
     }
-    quietPass.uniforms.uCount.value = n;
+    finish.quietCount = n;
   }
 
-  // GPU timing, dev builds only.
-  const timerExt = import.meta.env.DEV ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
-  const gpuTimer = timerExt ? new GpuTimer(gl, timerExt) : null;
+  // Reveal transitions move quiet elements; follow them live only while they run.
+  const onTransition = (e: TransitionEvent) => {
+    if (!(e.target instanceof HTMLElement) || !('quiet' in e.target.dataset)) return;
+    if (e.type === 'transitionrun') quietMoving.add(e.target);
+    else {
+      quietMoving.delete(e.target);
+      quietDirty = true;
+    }
+  };
 
   function render(): void {
-    gpuTimer?.begin(tier.name);
+    diag?.gpuBegin(tier.name);
     renderOnly();
-    gpuTimer?.end();
+    diag?.gpuEnd();
   }
 
-  function renderOnly(): void {
+  function renderOptic(): void {
     renderer.setRenderTarget(opticRT);
     renderer.render(opticScene, fsCam);
     renderer.setRenderTarget(null);
-    composer.render();
-    renderWordmark();
+  }
+
+  function renderScene(): void {
+    renderer.setRenderTarget(sceneRT);
+    renderer.render(scene, camera);
+  }
+  const renderBloom = () => bloom.render(renderer, postRT, sceneRT, 0, false);
+  const renderShadow = () => shadowPass.render(renderer, postRT, sceneRT, 0, false);
+  const renderStreak = () => finish.renderStreak(renderer, postRT);
+  const renderFinish = () => finish.render(renderer, postRT);
+
+  function renderOnly(): void {
+    if (diag) {
+      diag.stage('optic', tierName, renderOptic);
+      diag.stage('scene', tierName, renderScene);
+      diag.stage('bloom', tierName, renderBloom);
+      diag.stage('shadow', tierName, renderShadow);
+      diag.stage('streak', tierName, renderStreak);
+      diag.stage('finish', tierName, renderFinish);
+    } else {
+      renderOptic();
+      renderScene();
+      renderBloom();
+      renderShadow();
+      renderStreak();
+      renderFinish();
+    }
+    if (diag) diag.time('lightMs', renderWordmark);
+    else renderWordmark();
   }
 
   let frameCount = 0;
@@ -690,15 +718,25 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     const dtRaw = (now - lastNow) / 1000;
     lastNow = now;
     const dt = Math.min(dtRaw, 0.1);
+    if (resizePending) {
+      resizePending = false;
+      resize();
+    }
     const animating = !reduced && !paused;
     const scrollKey = `${window.scrollY}|${viewport.x}|${viewport.y}|${selected}`;
     const scrollChanged = scrollKey !== lastScrollKey;
     lastScrollKey = scrollKey;
-    if (!animating && !scrollChanged && !needsRender) return;
+    if (!animating && !scrollChanged && !needsRender) {
+      diag?.frame(now, 0, 0, false);
+      return;
+    }
     if (animating && frozenTime === null) simTime += dt;
     if (frozenTime !== null) simTime = frozenTime;
+    const t0 = DIAG ? performance.now() : 0;
     update(dt);
+    const t1 = DIAG ? performance.now() : 0;
     render();
+    if (diag) diag.frame(now, t1 - t0, performance.now() - t1, true);
     needsRender = false;
     frameCount++;
     if (frameCount === 2) {
@@ -706,7 +744,7 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
       opts.onLive();
     }
     // Ignore warm-up: shader compilation and layout settling are not sustained load.
-    if (animating && now - liveAt > 2500 && !opts.capture) quality.sample(dtRaw * 1000, dt);
+    if (animating && now - liveAt > 2500 && !opts.capture && !diag?.tierLocked) quality.sample(dtRaw * 1000);
   }
 
   function start(): void {
@@ -720,12 +758,20 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     cancelAnimationFrame(raf);
   }
 
-  const onResize = () => resize();
+  let resizePending = false;
+  const onResize = () => {
+    resizePending = true;
+    needsRender = true;
+  };
   const onPointer = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return;
     pointer.set((e.clientX / viewport.x) * 2 - 1, -((e.clientY / viewport.y) * 2 - 1));
   };
-  const onVisibility = () => (document.hidden ? stop() : start());
+  const onVisibility = () => {
+    quality.restart();
+    if (document.hidden) stop();
+    else start();
+  };
   let losses = 0;
   const onLost = (e: Event) => {
     e.preventDefault();
@@ -735,18 +781,22 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   };
   const onRestored = () => {
     if (losses > 2 || disposed) return;
+    sizedFor = '';
     resize();
     needsRender = true;
     start();
     frameCount = 0;
   };
   const ro = new ResizeObserver(() => {
-    track.measure();
-    measureIdentity();
-    needsRender = true;
+    diag?.count('observedResize');
+    onResize();
   });
   ro.observe(document.body);
+  ro.observe(opts.stage);
   window.addEventListener('resize', onResize);
+  for (const type of ['transitionrun', 'transitionend', 'transitioncancel'] as const) document.addEventListener(type, onTransition);
+  const onFonts = () => (quietDirty = true);
+  document.fonts.addEventListener('loadingdone', onFonts);
   window.addEventListener('pointermove', onPointer, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
   canvas.addEventListener('webglcontextlost', onLost);
@@ -760,6 +810,11 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   await renderer.compileAsync(opticScene, fsCam);
   exhibition.group.visible = constellation.group.visible = trail.visible = true;
   await renderer.compileAsync(scene, camera);
+  // Upload product textures now, behind the poster, not on the first frame of Selected work.
+  exhibition.group.traverse((o) => {
+    const m = (o as Mesh).material as MeshPhysicalMaterial | undefined;
+    for (const t of [m?.map, m?.emissiveMap]) if (t?.image) renderer.initTexture(t);
+  });
   const broken = renderer.info.programs?.some((p) => (p as unknown as { diagnostics?: { runnable: boolean } }).diagnostics?.runnable === false);
   if (broken) {
     dispose();
@@ -775,6 +830,8 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     stop();
     ro.disconnect();
     window.removeEventListener('resize', onResize);
+    for (const type of ['transitionrun', 'transitionend', 'transitioncancel'] as const) document.removeEventListener(type, onTransition);
+    document.fonts.removeEventListener('loadingdone', onFonts);
     window.removeEventListener('pointermove', onPointer);
     document.removeEventListener('visibilitychange', onVisibility);
     canvas.removeEventListener('webglcontextlost', onLost);
@@ -787,10 +844,11 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
     trailGeo.dispose();
     quadGeo.dispose();
     opticRT.dispose();
-    composerRT.dispose();
-    composer.dispose();
+    sceneRT.dispose();
+    postRT.dispose();
     bloom.dispose();
-    anamorphic.dispose();
+    shadowPass.dispose();
+    finish.dispose();
     renderer.dispose();
     canvas.remove();
   }
@@ -798,6 +856,7 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
   return {
     setPaused(p) {
       paused = p;
+      quality.restart();
       needsRender = true;
       if (!document.hidden) start();
     },
@@ -843,8 +902,9 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
         state: lastState,
         skyOnly: bhMat.uniforms.uSkyOnly.value,
         simTime,
-        gpu: gpuTimer?.stats() ?? null,
-        buffers: { css: [viewport.x, viewport.y], pixelRatio: renderer.getPixelRatio(), main: [composerRT.width, composerRT.height], optic: [opticRT.width, opticRT.height], msaa: composerRT.samples },
+        gpu: diag?.timer?.stats() ?? null,
+        refreshMs: quality.refreshMs,
+        buffers: { css: [viewport.x, viewport.y], pixelRatio: renderer.getPixelRatio(), main: [sceneRT.width, sceneRT.height], optic: [opticRT.width, opticRT.height], msaa: sceneRT.samples },
         renderer: (() => {
           const e = gl.getExtension('WEBGL_debug_renderer_info');
           return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'n/a';
@@ -855,8 +915,9 @@ export async function createUniverse(opts: UniverseOptions): Promise<UniverseHan
       quality.set(t);
     },
     resetGpuStats() {
-      return gpuTimer?.reset() ?? -1;
+      return diag?.timer?.reset() ?? -1;
     },
+    diagnostics: diag,
     freeze(t) {
       frozenTime = t;
       if (t !== null) simTime = t;

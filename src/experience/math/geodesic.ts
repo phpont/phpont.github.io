@@ -16,6 +16,20 @@ const norm = (a: V3): V3 => {
 /** Critical impact parameter for photons from infinity, 3√3/2 Rs. */
 export const B_CRITICAL = (3 * Math.sqrt(3)) / 2;
 
+/** Integration limits of shaders/blackhole.ts, interpolated into the GLSL so both stay identical. */
+export const SHADER_TRACE = { loopCap: 400, farScale: 1.6, farMin: 60, stepOffset: 0.85, minStep: 0.012, maxStep: 2.5 } as const;
+
+/** The shader's options for a camera at `origin` with a tier's step count and step factor. */
+export function shaderTrace(origin: V3, tier: { steps: number; stepK: number }): TraceOptions {
+  return {
+    stepK: tier.stepK,
+    maxSteps: Math.min(tier.steps, SHADER_TRACE.loopCap),
+    far: Math.max(len(origin) * SHADER_TRACE.farScale, SHADER_TRACE.farMin),
+    minStep: SHADER_TRACE.minStep,
+    maxStep: SHADER_TRACE.maxStep,
+  };
+}
+
 export interface TraceOptions {
   stepK: number;
   maxSteps: number;
@@ -52,13 +66,13 @@ export function traceCartesian(origin: V3, direction: V3, o: TraceOptions): Trac
   const crossings: number[] = [];
   let dh = 0;
   let de = 0;
-  const minStep = o.minStep ?? 0.012;
-  const maxStep = o.maxStep ?? 2.5;
+  const minStep = o.minStep ?? SHADER_TRACE.minStep;
+  const maxStep = o.maxStep ?? SHADER_TRACE.maxStep;
   for (let i = 0; i < o.maxSteps; i++) {
     const r = len(pos);
     if (r < 1) return { outcome: 'captured', dir: norm(vel), steps: i, crossings, drift: { h: dh, energy: de } };
     if (r > o.far && dot(pos, vel) > 0) return { outcome: 'escaped', dir: norm(vel), steps: i, crossings, drift: { h: dh, energy: de } };
-    const dt = Math.min(maxStep, Math.max(minStep, o.stepK * (r - 0.85)));
+    const dt = Math.min(maxStep, Math.max(minStep, o.stepK * (r - SHADER_TRACE.stepOffset)));
     const k1v = accel(pos, h2);
     const k1x = vel;
     const k2v = accel(add(pos, k1x, 0.5 * dt), h2);
